@@ -2,6 +2,8 @@
 
 Detailed framework for evaluating whether to join a startup as an employee. The core question: is the risk/reward tradeoff worth it compared to a safer, better-paying job at an established company?
 
+Contents: financial stability · equity and compensation · career growth · culture · product and market risk · verdict
+
 ---
 
 ## 1. Financial Stability Assessment
@@ -12,12 +14,13 @@ Detailed framework for evaluating whether to join a startup as an employee. The 
 |--------|-------|--------|-----|
 | Last funding round | <12 months ago, healthy amount | 12-18 months ago | >18 months ago with no revenue growth |
 | Runway | 18+ months | 12-18 months | <12 months |
-| Investor quality | Top-tier VCs (a16z, Sequoia, etc.) | Mid-tier or strategic investors | Unknown angels, no institutional backing |
+| Investor support | Existing investors led or joined the latest round pro rata | New investors only, or a bridge/extension | Insiders passed, or no institutional backing |
 | Revenue trend | Growing >50% YoY | Growing but slowing | Flat or declining |
 | Burn trajectory | Decreasing burn multiple | Stable | Increasing burn, no revenue growth |
 
 ### How to research
-- **Crunchbase / PitchBook** — Funding history, investors, valuation
+- **SEC EDGAR Form D** — Free record of US raises, including unannounced ones
+- **Crunchbase / PitchBook** — Funding history, investors, valuation (mostly behind logins)
 - **LinkedIn headcount** — Is the team growing, flat, or shrinking?
 - **Job postings** — Lots of openings = growth; few = maintenance mode; mass closings = trouble
 - **News** — Recent layoffs, pivots, leadership changes
@@ -33,27 +36,41 @@ Detailed framework for evaluating whether to join a startup as an employee. The 
 
 ## 2. Equity & Compensation Analysis
 
-### Understanding Your Equity
+### Ask for these numbers
 
-| Term | What it means for you |
-|------|----------------------|
-| Stock options (ISO/NSO) | Right to buy shares at a set price (strike price). Worthless if company value < strike + preferences |
-| RSUs | Actual shares granted. More valuable than options but rare at early-stage startups |
-| Strike price / 409A | The "buy" price for options. Lower = more potential upside |
-| Vesting schedule | Typically 4 years with 1-year cliff. You own nothing until the cliff |
-| Preference stack | Investors get paid first in an exit. If they have 2x preferences and the company sells for 2x invested capital, common shareholders (you) get $0 |
-| Dilution | Your % shrinks with each funding round. Expect 15-25% dilution per round |
-| Exercise window | How long after leaving you can buy vested options. 90 days is standard but brutal — you may have to pay $50K+ to exercise |
+An offer that states only a share count cannot be valued. Ask for: fully diluted share count, grant type (ISO / NSO / RSU), strike price, latest 409A value and its date, last preferred price, total liquidation preferences and whether any are above 1x or participating, post-termination exercise window, and acceleration terms.
 
-### Equity Valuation Reality Check
+### What the equity could pay
 
-To estimate what your equity might actually be worth:
+Common holders are paid after investors. With standard 1x non-participating preferred, investors take the larger of their preference and their as-converted share, so the preference only bites in low exits. Do not subtract it from every scenario.
 
-1. **Start with the last 409A valuation** (ask for it)
-2. **Estimate realistic exit scenarios** — Most startups don't exit at unicorn valuations. Model: acquisition at 2-5x last round, IPO at 5-10x, and failure (0)
-3. **Apply the preference stack** — Subtract total investor preferences before calculating common share value
-4. **Apply dilution** — Assume 2-3 more rounds of 20% dilution each
-5. **Probability-weight** — ~70-80% of VC-backed startups fail. Even "good" ones often exit below the preference stack
+```python
+def common_payout(exit_value, prefs, investor_pct, my_pct, strike_cost, participating=False):
+    """All amounts in dollars. investor_pct and my_pct are fully diluted ownership at exit."""
+    if participating:
+        pool = max(0, exit_value - prefs) * (1 - investor_pct)
+    else:  # investors take the larger of their preference and their as-converted share
+        pool = exit_value - max(min(prefs, exit_value), exit_value * investor_pct)
+    return max(0, pool * my_pct / (1 - investor_pct) - strike_cost)
+
+my_pct = 0.002 * (1 - 0.18) * (1 - 0.15)      # illustrative: 0.20% grant after two more rounds
+for exit_value in (50e6, 150e6, 600e6):
+    print(exit_value, round(common_payout(exit_value, 80e6, 0.55, my_pct, 20_000)))
+```
+
+This treats all preferred as one class; with stacked seniority or several conversion prices, model each series.
+
+- **Dilution:** use the round medians in `vc-framework.md`, plus option-pool top-ups.
+- **Scenarios:** always include zero, a sale below the preference stack, a sale near the last valuation, and one large outcome. Weight them explicitly and say the weights are judgment. Most venture-backed companies do not return investors' capital in full, so zero or near zero is usually the most likely single outcome.
+- **Valuation:** the headline preferred price overstates common stock. Start from the 409A value for today's worth.
+
+### US option and tax traps (as of December 2026; general information, not tax advice)
+
+- **Exercise window:** ISOs must be exercised within 3 months of leaving to keep ISO treatment. Some companies extend the window, but the options then become NSOs.
+- **ISO exercise and hold:** the spread counts for AMT, so tax can be due on shares that cannot be sold.
+- **Early exercise:** an 83(b) election must be filed within 30 days of exercise, with no extension.
+- **QSBS (Section 1202):** the holding period starts at exercise, not at grant. For stock acquired after July 4, 2025, 50% / 75% / 100% of gain is excludable after 3 / 4 / 5 years, up to the larger of $15M or 10x basis, if the company had gross assets of $75M or less at issuance (both limits indexed) ([Holland & Knight](https://www.hklaw.com/en/insights/publications/2025/07/one-big-beautiful-bill-act-increases-tax-benefits-for-qualified-small)). Older stock needs more than 5 years.
+- **Double-trigger RSUs:** they vest only after a liquidity event, and may expire if none happens in time.
 
 ### Compensation Benchmarking
 
@@ -61,7 +78,7 @@ To estimate what your equity might actually be worth:
 |--------|----------------------|
 | Cash below market | Expect 10-30% below big-tech base salary; more than that is a red flag |
 | Equity as gap-filler | Equity should more than compensate for the cash gap in an expected-value sense |
-| Total comp comparison | Compare total expected comp (cash + equity expected value) against FAANG/big-tech offers |
+| Total comp comparison | Compare total expected comp (cash + equity expected value) against big-tech offers |
 | Startup risk premium | You should expect meaningfully higher total comp potential to justify the risk, illiquidity, and extra work |
 
 ---
@@ -74,10 +91,7 @@ To estimate what your equity might actually be worth:
 |--------|-----------------|
 | Role scope | Will you own significant areas, or be a cog? Early employees get outsized scope |
 | Learning velocity | Are you working with people better than you in key areas? |
-| Resume value | Is this company/brand recognizable? Will it open doors? |
-| Title trajectory | Startups often offer faster title progression, but titles mean less |
 | Mentorship | Is there someone senior in your function? Or are you building from scratch? |
-| Network | Will you meet investors, operators, and experts you wouldn't otherwise? |
 
 ### When Startup Experience Is Most Valuable
 - Early in career (first 5-7 years): maximum learning, acceptable risk
@@ -129,14 +143,6 @@ To estimate what your equity might actually be worth:
 | Competitor landscape | Who else does this? Is the market crowded or greenfield? |
 | Platform dependency | Does the product depend on a platform that could cut them off or compete? |
 | Technical risk | Is the product technically hard (moat) or could it be replicated quickly? |
-
-### What Happens If It Fails?
-
-Think about your personal downside:
-- How long would it take to find a new job in your function/market?
-- Have you burned cash on exercising options that are now worthless?
-- Have you maintained your skills and network for a smooth transition?
-- Is the experience itself valuable on your resume regardless of outcome?
 
 ---
 

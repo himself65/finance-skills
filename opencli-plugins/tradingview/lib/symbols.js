@@ -51,6 +51,9 @@ export function daysToExpiry(iso, now = new Date()) {
   return Math.round((target - today) / 86_400_000);
 }
 
+/** TradingView lists NYSE Arca names (SPY, IWM, GLD, ...) under AMEX. */
+const EXCHANGE_ALIASES = { NYSEARCA: 'AMEX', ARCA: 'AMEX' };
+
 /**
  * Build a full TradingView symbol from exchange + ticker.
  * @param {string} exchange e.g. "NASDAQ"
@@ -58,5 +61,6 @@ export function daysToExpiry(iso, now = new Date()) {
  * @returns {string} "NASDAQ:AAPL"
  */
 export function buildTvSymbol(exchange, ticker) {
-  return `${String(exchange).toUpperCase()}:${String(ticker).toUpperCase()}`;
+  const ex = String(exchange).toUpperCase();
+  return `${EXCHANGE_ALIASES[ex] ?? ex}:${String(ticker).toUpperCase()}`;
 }

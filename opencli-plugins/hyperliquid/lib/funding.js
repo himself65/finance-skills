@@ -20,6 +20,17 @@ export function normalizeFundingHistory(rows) {
   });
 }
 
+/**
+ * First funding time after `now`. The API reports HL's most recent hour mark as
+ * `nextFundingTime`, i.e. a time that has already passed.
+ */
+export function nextFundingAfter(ms, intervalHours, now) {
+  const t = num(ms);
+  if (t == null || t > now) return t;
+  const step = (num(intervalHours) || 1) * 3_600_000;
+  return t + (Math.floor((now - t) / step) + 1) * step;
+}
+
 const VENUE_KEYS = { HlPerp: 'hl', BinPerp: 'binance', BybitPerp: 'bybit' };
 
 /**
@@ -29,13 +40,14 @@ const VENUE_KEYS = { HlPerp: 'hl', BinPerp: 'binance', BybitPerp: 'bybit' };
  * Wire shape:
  *   [ [coin, [ [venueName, {fundingRate, fundingIntervalHours, nextFundingTime}], ... ]], ... ]
  *
- * Venue funding intervals differ (HL hourly, Binance/Bybit usually 4h), so
+ * Venue funding intervals differ (HL hourly, Binance/Bybit 1h, 4h or 8h by coin), so
  * each leg is annualized with its own `fundingIntervalHours`.
  *
  * @param {Array} data
  * @param {string} [coinFilter]  exact (case-insensitive) coin match
+ * @param {number} [now]  epoch ms, used to roll a past `nextFundingTime` forward
  */
-export function normalizePredictedFundings(data, coinFilter) {
+export function normalizePredictedFundings(data, coinFilter, now = Date.now()) {
   const filter = coinFilter ? String(coinFilter).toUpperCase() : null;
   const rows = [];
   for (const entry of data ?? []) {
@@ -45,9 +57,10 @@ export function normalizePredictedFundings(data, coinFilter) {
     let nextHl = null;
     for (const [vName, v] of entry?.[1] ?? []) {
       const key = VENUE_KEYS[vName];
-      if (!key || !v) continue;
+      // Delisted Binance contracts come back as rate 0 with no interval: no data, not 0%.
+      if (!key || v?.fundingIntervalHours == null) continue;
       apr[key] = fundingToApr(v.fundingRate, v.fundingIntervalHours);
-      if (key === 'hl') nextHl = v.nextFundingTime;
+      if (key === 'hl') nextHl = nextFundingAfter(v.nextFundingTime, v.fundingIntervalHours, now);
     }
     const hl = apr.hl ?? null;
     rows.push({

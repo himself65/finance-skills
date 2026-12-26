@@ -1,11 +1,6 @@
 # ETF Gamma Squeeze & Premium Surge Reference
 
-This document supports **Sub-Skill E** in `SKILL.md`. It covers:
-
-1. The premium-decomposition framework (NAV vs excess)
-2. Dealer gamma exposure (GEX) — formula, conventions, and worked example
-3. The convergence-timeline framework (hours / days / weeks)
-4. Risk indicators that distinguish a real gamma squeeze from a routine rally
+Supports **Sub-Skill E** in `SKILL.md`. Contents: 1. premium decomposition · 2. GEX code and conventions · 3. convergence timeline · 4. squeeze vs rally indicators · 5. caveats
 
 ---
 
@@ -29,8 +24,8 @@ The AP arbitrage mechanism keeps ETF price ≈ NAV under normal conditions. The 
 | Source of residual | Mechanism | Typical signature |
 |---|---|---|
 | Underlying market closed | APs cannot transact in basket securities | International ETFs during US-only hours |
-| Options dealer gamma hedging | Dealers short gamma must buy on rallies | Heavy call OI, IV spike, single strike concentration |
-| Creation unit cap reached | Issuer limits new share creation | Crypto ETFs at launch; specialty ETFs in surge |
+| Options dealer gamma hedging | Dealers short gamma have to buy on rallies | Heavy call OI, IV spike, single strike concentration |
+| Creation unit cap reached | Issuer limits new share creation | Futures-based or quota-limited funds in a surge |
 | Sentiment/retail flow surge | Buying pressure outpaces AP capacity | Thematic / meme ETFs in news cycles |
 | Underlying basket illiquid | APs cannot price/source basket reliably | EM bond, credit, frontier market ETFs |
 
@@ -42,15 +37,15 @@ The AP arbitrage mechanism keeps ETF price ≈ NAV under normal conditions. The 
 NAV_return ≈ Σ (weight_i × return_i) / Σ weight_i
 ```
 
-Sources of holdings weights:
+Try the indicative NAV symbol `^<TICKER>-IV` first; it avoids holdings weights entirely. Otherwise, sources of weights:
 
-1. `yf.Ticker(...).funds_data.top_holdings` — works for many US-listed ETFs but is incomplete
+1. `yf.Ticker(...).funds_data.top_holdings` — top 10 only
 2. ETF issuer holdings page (iShares, SPDR, Invesco) — most authoritative
 3. User-supplied weights — for niche or international ETFs
 
 When the underlying market is closed during the ETF's session:
 
-- Substitute ADRs (e.g., for Asian holdings: 005930.KS → could use SSNLF or Korean futures during US session)
+- Substitute liquid US-listed ADRs of the holdings. Avoid thin OTC lines (e.g. SSNLF for Samsung), whose last price can be days old
 - Use sector futures (e.g., E-mini Nasdaq for tech-heavy ETFs)
 - Flag the result as a **proxy** — explicitly note it is not an audited NAV
 
@@ -58,92 +53,64 @@ When the underlying market is closed during the ETF's session:
 
 ## 2. Dealer Gamma Exposure (GEX)
 
-### Single-contract gamma (Black-Scholes)
+Black-Scholes gamma is `phi(d1) / (S * sigma * sqrt(T))`. For one 100-share contract, a 1% move changes the delta hedge by `100 * gamma * S * (0.01 * S) = gamma * S**2` dollars, so GEX per 1% is `OI * gamma * S**2`. The 100 multiplier and the 1% cancel; do not apply either again.
 
-```
-d1    = (ln(S/K) + (r + σ²/2) × T) / (σ × √T)
-gamma = φ(d1) / (S × σ × √T)
-```
+```python
+import numpy as np
+import pandas as pd
+import yfinance as yf
 
-Where:
-- `S` = spot price
-- `K` = strike price
-- `T` = time to expiration in years
-- `r` = risk-free rate (decimal, e.g., 0.045)
-- `σ` = implied volatility (decimal, e.g., 0.40)
-- `φ(x)` = standard normal PDF = `exp(-x²/2) / √(2π)`
-
-### Per-contract dollar gamma per 1% spot move
-
-For one contract with multiplier 100:
-
-```
-$ delta change per $1 spot move  = 100 × gamma × S         (in dollars)
-$ delta change per 1% spot move  = 100 × gamma × S × (S × 0.01)
-                                 = gamma × S²              (in dollars)
-```
-
-So:
-
-```
-$ gamma exposure per 1% move (one contract) = OI × gamma × S²
-```
-
-(Implicit assumption: multiplier = 100; which it is for US equity options.)
-
-### Aggregating across the chain
-
-Two conventions are widely used. Always state which one you're using.
-
-#### Convention A: SqueezeMetrics-style net GEX
-
-Assumes **dealers short calls, long puts** (the typical net market-maker book in equity index options):
-
-```
-net_GEX_$ = Σ (OI_call × gamma_call) × S²
-          - Σ (OI_put × gamma_put) × S²
+def gex(symbol, max_expiries=8):
+    """Dollar gamma exposure per 1% move, from Yahoo OI and IV."""
+    t = yf.Ticker(symbol)
+    spot = t.info["regularMarketPrice"]
+    r = (yf.Ticker("^IRX").info.get("regularMarketPrice") or 4.0) / 100  # 13-week T-bill
+    now, frames = pd.Timestamp.now(tz="America/New_York"), []
+    for exp in t.options[:max_expiries]:
+        T = (pd.Timestamp(f"{exp} 16:00", tz="America/New_York") - now).total_seconds() / (365 * 86400)
+        if T <= 0:
+            continue
+        chain = t.option_chain(exp)
+        for side, df in (("call", chain.calls), ("put", chain.puts)):
+            d = df[["strike", "openInterest", "impliedVolatility"]].fillna(0).copy()
+            frames.append(d.assign(side=side, expiry=exp, T=T))
+    if not frames:
+        return {"error": f"{symbol} has no listed options"}
+    o = pd.concat(frames, ignore_index=True)
+    has_oi = o["openInterest"] > 0
+    ok = has_oi & o["impliedVolatility"].between(0.03, 5)  # Yahoo writes ~0 IV when there is no quote
+    oi_kept = o.loc[ok, "openInterest"].sum() / max(o.loc[has_oi, "openInterest"].sum(), 1)
+    o = o[ok].copy()
+    sd = o["impliedVolatility"] * np.sqrt(o["T"])
+    d1 = (np.log(spot / o["strike"]) + r * o["T"]) / sd + sd / 2
+    o["gex"] = o["openInterest"] * np.exp(-d1**2 / 2) / np.sqrt(2 * np.pi) / (spot * sd) * spot**2
+    g, n = o.groupby("side")["gex"].sum(), o.groupby("side")["openInterest"].sum()
+    call, put = g.get("call", 0.0), g.get("put", 0.0)
+    atm = o[(o["strike"] / spot - 1).abs() < 0.03]
+    return {
+        "spot": spot, "expiries": o["expiry"].nunique(), "oi_with_usable_iv": round(oi_kept, 2),
+        "call_gex_$": call, "put_gex_$": put,
+        "net_gex_$": call - put, "gross_gex_$": call + put,
+        "call_put_oi": n.get("call", 0) / max(n.get("put", 0), 1),
+        "atm_iv_median": atm["impliedVolatility"].median(),
+        "top": o.nlargest(5, "gex")[["expiry", "strike", "side", "openInterest", "gex"]],
+    }
 ```
 
-Interpretation:
+If `oi_with_usable_iv` is well below 1, Yahoo had no quotes for much of the chain (common outside market hours); say the figure is understated, or rerun during the session. Open interest updates once a day, so it lags today's trades.
 
-- **Positive net GEX** → dealers are net long gamma → they SELL into rallies, BUY into dips → market is **stabilizing**
-- **Negative net GEX** → dealers are net short gamma → they BUY into rallies, SELL into dips → market is **destabilizing** (gamma squeeze fuel)
+### Conventions
 
-#### Convention B: Customer-net-long-everything
+| | Assumed dealer book | Formula | Meaning |
+|---|---|---|---|
+| **Net** (SqueezeMetrics-style) | Long calls, short puts: customers sell calls and buy puts | call GEX - put GEX | Positive: dealers sell rallies and buy dips (stabilizing). Negative: the reverse (amplifying) |
+| **Gross** | Short everything: customers bought both | call GEX + put GEX | Always amplifying; upper bound on hedging flow |
 
-Assumes **dealers short both calls and puts** — appropriate during retail-driven rallies where customers buy both directionally:
+The net convention fits index products, where overwriting and put protection dominate. It has the wrong sign for calls when customers are the buyers, as in a retail call-buying rally: dealers are then short those calls, but net GEX reports them as stabilizing. For a suspected call-driven squeeze, lead with gross GEX and say it assumes customers are long.
 
-```
-gross_hedge_$ = Σ (OI_call × gamma_call) × S²
-              + Σ (OI_put × gamma_put) × S²
-```
+### Sanity-checking published figures
 
-Interpretation:
-- This is the **maximum hedging pressure** assumption
-- Always implies dealers buy on rallies, sell on dips
-- Useful as an upper-bound estimate
-
-For a single-name or thematic ETF rally driven by retail call-buying, Convention A's "net GEX" is the most defensible. For an index ETF, the same convention is standard.
-
-### Reproducing the article's $4-5B per 1% claim
-
-The article claimed dealers needed to buy approximately $4–5 billion per 1% upward move in the DRAM ETF. Working backwards:
-
-```
-gamma exposure per 1% = $4.5B  (midpoint)
-                      = OI × gamma × S²  (summed over the chain)
-
-If S ≈ $50 (June $45 calls deep ITM), S² ≈ 2,500
-Total contract-gamma sum ≈ 4.5e9 / 2500 = 1.8e6
-With 458,916 total contracts and weighted gamma ~0.04 → 458,916 × 0.04 ≈ 18,357
-
-These don't quite reconcile — suggesting the article's figure includes a non-standard
-multiplier, uses a different "1% basis" (e.g., per share rather than per spot %),
-or assumes only the most concentrated strikes. Treat magnitude as illustrative,
-not precise.
-```
-
-Lesson: when reproducing GEX figures from third parties, always check the convention. Dollar GEX numbers can differ by orders of magnitude depending on whether the author means per $1 move, per 1% move, per share, or per contract.
+Dollar GEX is quoted per $1 move, per 1% move, in shares, or in dollars, so check the unit. A quick ceiling: `GEX per 1% <= OI * S * 0.4 / (sigma * sqrt(T))`, reached only if every contract is at the money. A claim far above that has usually applied the 100 multiplier twice.
 
 ---
 
@@ -168,7 +135,7 @@ Signal that AP arbitrage is impeded: the premium persists into the close, and bi
 
 Even with AP arbitrage blocked, the gamma squeeze fuel decays as options approach expiration:
 
-- Concentrated near-dated calls lose gamma rapidly in the final 1–2 weeks
+- Gamma of in- and out-of-the-money options fades as expiry nears, but at-the-money gamma *rises*, so a strike near spot can intensify hedging in the last days before it disappears at expiry
 - After expiration, dealer hedges unwind (sell stock back), creating downward pressure on the ETF — sometimes referred to as a "gamma cliff"
 - IV typically compresses post-event, reducing future hedging requirements
 
@@ -178,7 +145,7 @@ Check: where is the dominant strike's expiration? If it's within 5 trading days,
 
 If structural inflows are still pushing into the ETF after the squeeze peaks, the premium can stay elevated for weeks. Watch:
 
-- Daily AUM change (proxy for net flows)
+- Daily change in shares outstanding (AUM also moves with price)
 - Creation unit activity reported by the issuer
 - Short interest in the ETF itself (sometimes shorts get squeezed alongside)
 
@@ -194,39 +161,18 @@ If flows normalize and APs catch up, the premium converges over 1–4 weeks even
 | ATM IV | Spiking — often 2x baseline | Stable or modestly higher |
 | Call/Put OI ratio | > 2.5, often 3:1+ | Typically 1–1.5 |
 | OI concentration | Single near-dated strike dominates | Diffuse across expirations |
-| Net GEX (SqueezeMetrics) | Strongly negative | Mildly positive or near zero |
+| Gross GEX x move vs dollar volume | Large share of the day's volume | Small share |
 | Bid/ask spread | Wider than recent average | Stable |
 | Underlying market session | Often closed | Open |
 
-A move that hits 5+ of these markers is consistent with a gamma squeeze. A move that hits only 1–2 is more likely a fundamental repricing.
+The thresholds are rules of thumb. A move that hits most of these is consistent with a gamma squeeze; one or two points to fundamental repricing. Net GEX is left out because its sign is assumed, not observed (section 2).
 
 ---
 
-## 5. Worked example — DRAM ETF, May 8, 2026
-
-Reproduced from the source article (Zhihu) for reference. Numbers are the article's claims, not verified.
-
-| Item | Value |
-|---|---|
-| ETF return (intraday + after-hours) | +13.4% |
-| Estimated NAV return (Micron 20% / SK Hynix 27% / Samsung 22%, weighted) | +7–8% |
-| **Excess premium** | **+5–6 pp** |
-| ATM IV | 78 |
-| Call/Put OI ratio | 3.1 : 1 |
-| Total OI across 12 expirations | 458,916 contracts |
-| Concentrated strike | June $45 calls (deep ITM) |
-| Estimated dealer $ buying per 1% | $4–5 B |
-| Implied dealer share of day's buying | ~35% |
-| Convergence outlook | AP blocked (KRX closed); ~3–5 trading days for gamma neutrality; flows still high |
-
-Read this as: roughly half of the move was structural (gamma + AP impedance), and the squeeze had a 1-week fuse via June expirations.
-
----
-
-## 6. Caveats
+## 5. Caveats
 
 - **GEX is sensitive to dealer-positioning assumptions.** Always state the convention. A net-GEX number with a flipped sign convention is worse than no number at all.
 - **NAV proxy ≠ official NAV.** End-of-day NAV is calculated by the fund administrator using closing prices in the home market plus FX adjustments. The holdings-weighted estimate is a directional proxy.
 - **The dealer-share-of-volume figure is an upper bound.** It assumes every gamma-related share was hedged on the day; in practice hedging spreads over multiple sessions.
 - **Implied volatility from yfinance is the option's quoted IV, not a fitted volatility surface.** It's adequate for GEX estimation but not for precise pricing.
-- **This skill is descriptive, not predictive.** Quantifying that "35% of buying was dealer hedging today" does not tell you what tomorrow's flows will be.
+- **This skill is descriptive, not predictive.** Estimating dealer hedging's share of today's volume does not tell you what tomorrow's flows will be.

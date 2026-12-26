@@ -2,6 +2,8 @@
 
 Detailed framework for a startup founder or CEO to assess their company's health, trajectory, and strategic position. This is the "view from inside" — honest self-assessment that surfaces what the founder might be too close to see.
 
+Contents: product-market fit · growth efficiency and runway · competitive position · organizational health · fundraising readiness · risk register and health grade
+
 ---
 
 ## 1. Product-Market Fit Assessment
@@ -11,11 +13,13 @@ Detailed framework for a startup founder or CEO to assess their company's health
 | Metric | Strong PMF | Moderate PMF | Weak PMF |
 |--------|-----------|-------------|----------|
 | Sean Ellis test (% "very disappointed" if product gone) | >40% | 25-40% | <25% |
-| Monthly retention (B2B SaaS) | >95% | 90-95% | <90% |
-| Monthly retention (consumer) | >30% (D30) | 15-30% | <15% |
+| Monthly logo retention (B2B SaaS) | >99% mid-market/enterprise, >97% SMB | 97-99% / 95-97% | <97% / <95% |
+| D30 retention (consumer) | >30% | 15-30% | <15% |
 | Net revenue retention | >120% | 100-120% | <100% |
 | Organic acquisition % | >40% | 20-40% | <20% |
 | Time to value | Hours/days | Weeks | Months |
+
+Monthly churn compounds: 95% monthly retention keeps only 54% of customers after a year.
 
 ### Qualitative Signals
 - Are customers using the product without being asked/reminded?
@@ -42,22 +46,14 @@ Persevere when:
 
 ## 2. Growth Efficiency
 
-### Key Operating Metrics
-
-| Metric | Formula | Excellent | Good | Concerning |
-|--------|---------|-----------|------|------------|
-| Burn multiple | Net burn / net new ARR | <1x | 1-2x | >2x |
-| CAC payback | CAC / (monthly ARPU × gross margin) | <6 months | 6-12 months | >18 months |
-| Magic number | Net new ARR / S&M spend (prior quarter) | >1.0 | 0.5-1.0 | <0.5 |
-| Gross margin | (Revenue - COGS) / Revenue | >75% | 60-75% | <60% |
-| Rule of 40 | Growth rate + profit margin | >40% | 20-40% | <20% |
+Use the formulas and bands in `vc-framework.md` section 3 (burn multiple, CAC payback, magic number, gross margin, Rule of 40), so that the investor and founder views grade the same number the same way.
 
 ### Runway Management
 
 | Runway | Action |
 |--------|--------|
-| >24 months | Comfortable. Invest in growth. |
-| 18-24 months | Start fundraising prep. |
+| >30 months | Comfortable. Invest in growth. |
+| 18-30 months | Reach next-round milestones; start fundraising prep near the low end. Median time between priced rounds was 22-25 months in Q3 2026 (Carta), so an 18-month raise needs a faster-than-median next round. |
 | 12-18 months | Actively fundraising or cutting burn. |
 | 6-12 months | Emergency mode. Cut to default alive. |
 | <6 months | Survival mode. Consider bridge, acqui-hire, or wind-down. |
@@ -71,19 +67,7 @@ Persevere when:
 
 ## 3. Competitive Position
 
-### Moat Assessment
-
-For each potential moat, rate its current strength (0-5):
-
-| Moat | Questions to ask yourself |
-|------|--------------------------|
-| Network effects | Does the product get better as more people use it? Is there a multi-sided network? |
-| Switching costs | How hard is it for customers to leave? Have they integrated deeply? |
-| Data advantage | Do you have proprietary data that improves the product and that competitors can't easily replicate? |
-| Brand / community | Do customers identify with your brand? Is there a community that would be hard to replicate? |
-| Economies of scale | Do your unit costs decrease meaningfully with scale? |
-| Technology / IP | Do you have patents, trade secrets, or technical capabilities that are genuinely hard to replicate? |
-| Regulatory | Do you have licenses, certifications, or regulatory relationships that create barriers? |
+Rate each moat in `vc-framework.md` section 5 from 0 to 5 on current evidence, not on the roadmap.
 
 ### Competitive Dynamics
 
@@ -114,12 +98,6 @@ For each potential moat, rate its current strength (0-5):
 - Are decisions being made at the right level, or is everything bottlenecked at founders?
 - Is the team aligned on what success looks like this quarter?
 
-### Culture Assessment
-- Do people disagree openly in meetings, or is conflict avoided?
-- Is information flowing freely, or are there silos?
-- Do people voluntarily recommend working here to friends?
-- Are people excited about the product and mission, or just collecting a paycheck?
-
 ---
 
 ## 5. Fundraising Readiness
@@ -139,13 +117,7 @@ For each potential moat, rate its current strength (0-5):
 - [ ] Data room prepared: financials, cap table, key metrics dashboard, customer references
 - [ ] Target investor list with warm intros identified
 - [ ] Board alignment on timing and terms expectations
-- [ ] 6+ months of runway remaining when starting the process
-
-### Investor Narrative
-- What's the big vision that makes this a $1B+ company?
-- What's the specific milestone this funding will help you hit?
-- Why is now the right time to raise?
-- What's your unfair advantage that makes you the team to win this market?
+- [ ] 9+ months of runway remaining when starting the process (a raise commonly takes 3-6 months, and negotiating with <6 months left weakens terms)
 
 ---
 
@@ -156,7 +128,7 @@ For each potential moat, rate its current strength (0-5):
 | Risk type | Examples | Mitigation |
 |-----------|---------|------------|
 | Customer concentration | >30% revenue from one customer | Diversify aggressively |
-| Platform dependency | Built on another company's API/platform | Build abstraction layers, diversify platforms |
+| Platform dependency | Built on another company's API, platform, or AI model | Build abstraction layers, diversify platforms |
 | Key person risk | Single engineer owns critical system | Cross-train, document, hire redundancy |
 | Regulatory | New laws could ban or restrict the product | Engage lobbyists, build compliance early |
 | Market timing | Ahead of or behind the market | Adjust GTM, consider pivoting market segment |

@@ -1,6 +1,8 @@
 # tdl Command Reference (Read-Only)
 
-Complete reference for tdl commands used in the telegram skill. Only read operations are documented — this skill does not support write operations.
+Checked against tdl v0.20.4. Only read operations are documented — this skill does not support write operations.
+
+Contents: Global Flags · List Chats · Export Messages · Useful Patterns
 
 ## Global Flags
 
@@ -8,41 +10,8 @@ Complete reference for tdl commands used in the telegram skill. Only read operat
 |------|-------------|
 | `-n NAMESPACE` | Use a specific namespace (default: `default`) |
 | `--proxy PROXY` | Set proxy (e.g., `socks5://127.0.0.1:1080`, `http://127.0.0.1:7890`) |
-
-## Login
-
-### QR Code Login (recommended)
-
-```bash
-tdl login -T qr
-```
-
-Displays a QR code in the terminal. Scan with Telegram mobile app (Settings > Devices > Link Desktop Device).
-
-### Phone + Code Login
-
-```bash
-tdl login -T code
-```
-
-Enter phone number and verification code interactively.
-
-### Desktop Client Import
-
-```bash
-tdl login
-```
-
-Imports session from Telegram Desktop. Client must be from [official website](https://desktop.telegram.org/), not App Store or Microsoft Store.
-
-Optional flags:
-
-| Flag | Description |
-|------|-------------|
-| `-T TYPE` | Login type: `qr`, `code`, or desktop import (default) |
-| `-n NAMESPACE` | Login to a specific namespace |
-| `-p PASSCODE` | Passcode for desktop client (if set) |
-| `-d PATH` | Custom path to desktop client data |
+| `--reconnect-timeout 10s` | Give up sooner when Telegram is unreachable (default 5 minutes) |
+| `-l N` / `--limit N` | Concurrent tasks — **not** a result limit |
 
 ## List Chats
 
@@ -54,6 +23,8 @@ tdl chat ls [flags]
 |------|-------------|
 | `-o json` | Output as JSON |
 | `-f "FILTER"` | Filter expression |
+
+JSON fields: `id`, `type` (`private`, `group`, or `channel`), `visible_name`, `username`, `topics` (each with `id` and `title`). Filters use the capitalized names: `ID`, `Type`, `VisibleName`, `Username`, `Topics`.
 
 ### Filter examples
 
@@ -70,7 +41,7 @@ tdl chat ls -f "Type contains 'channel' && VisibleName contains 'Finance'"
 # Groups with topics
 tdl chat ls -f "len(Topics)>0"
 
-# List available filter fields
+# List available filter fields (needs a logged-in session)
 tdl chat ls -f -
 ```
 
@@ -79,17 +50,6 @@ tdl chat ls -f -
 ```bash
 tdl chat export -c CHAT [flags]
 ```
-
-### Chat identifier formats
-
-| Format | Example |
-|--------|---------|
-| Username (with @) | `-c @channel_name` |
-| Username (without @) | `-c channel_name` |
-| Numeric chat ID | `-c 123456789` |
-| Public link | `-c https://t.me/channel_name` |
-| Phone number | `-c "+1 123456789"` |
-| Saved Messages | `-c ""` |
 
 ### Range selection
 
@@ -104,8 +64,8 @@ tdl chat export -c CHAT [flags]
 | Flag | Description |
 |------|-------------|
 | `--all` | Include all messages, not just media messages |
-| `--with-content` | Include message text content |
-| `--raw` | Output raw MTProto structure |
+| `--with-content` | Include message text and date |
+| `--raw` | Add the raw MTProto message under `raw` (sender, views, forwards) |
 | `-o FILE` | Output file path (default: `tdl-export.json`) |
 
 ### Topic / Reply flags
@@ -118,11 +78,13 @@ tdl chat export -c CHAT [flags]
 ### Filtering messages
 
 ```bash
-# List available filter fields
-tdl chat export -c CHAT -f -
+# Filter fields: ID, FromID, Date, Message, Views, Forwards, Pinned, Mentioned, Silent, FromScheduled, Media.Name, Media.Size
+
+# Filter by text
+tdl chat export -c CHAT -T last -i 50 --all --with-content -f "Message contains 'CPI'"
 
 # Filter by views
-tdl chat export -c CHAT -T last -i 50 -f "Views>200"
+tdl chat export -c CHAT -T last -i 50 --all --with-content -f "Views>200"
 
 # Filter by media
 tdl chat export -c CHAT -T last -i 50 -f "Media.Name endsWith '.pdf'"
@@ -143,6 +105,8 @@ tdl chat export -c @MarketNews -T time -i $(date -v-24H +%s),$(date +%s) --all -
 # Export from a topic in a group
 tdl chat export -c @CryptoGroup --topic 42 -T last -i 30 --all --with-content -o /tmp/crypto.json
 ```
+
+With `-T last -i N`, N counts messages that pass the filter, so a rare match can make tdl walk the whole history. Bound such searches with `-T time` instead.
 
 ## Useful Patterns
 

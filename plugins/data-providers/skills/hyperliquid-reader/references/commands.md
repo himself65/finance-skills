@@ -1,8 +1,10 @@
 # Hyperliquid Reader — Command Reference
 
-Every command issues a single `POST https://api.hyperliquid.xyz/info` and prints normalized rows. All are **read-only market data**, need no auth, and accept `-f json|yaml|md|csv|table`.
+Contents: [markets](#markets--perpetual-markets-table) · [spot-markets](#spot-markets--spot-pairs-table) · [mids](#mids--all-mid-prices) · [book](#book--l2-order-book-snapshot) · [candles](#candles--ohlcv-history) · [funding-history](#funding-history--historical-funding-for-a-coin) · [funding-compare](#funding-compare--cross-venue-funding-arb-screen) · [Analyst workflows](#analyst-workflows)
 
-> Symbols: perps are bare names (`BTC`, `ETH`, `HYPE`); spot pairs are `BASE/USDC` (`PURR/USDC`). `book` and `candles` accept either.
+All commands are read-only, need no auth, and accept `-f json|jsonl|yaml|md|csv|table`. With opencli 2.x the default is JSON with the rows under `data`.
+
+> Symbols (case-insensitive): main-dex perps `BTC`, `kPEPE`; builder-dex perps `xyz:NVDA`; spot pairs `HYPE/USDC`.
 
 ---
 
@@ -14,7 +16,8 @@ Every command issues a single `POST https://api.hyperliquid.xyz/info` and prints
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--coin` | (all) | Filter to one coin (exact, case-insensitive) |
+| `--coin` | (all) | Filter to one coin (exact). A prefix such as `xyz:NVDA` selects the dex |
+| `--dex` | main dex | Builder-deployed (HIP-3) dex. `xyz` has the most active stock, index, and commodity perps; an unknown name lists the valid ones |
 | `--sort` | `dayNtlVlm` | One of `dayNtlVlm`, `change24hPct`, `fundingAprPct`, `fundingHrPct`, `openInterest`, `oiNotional`, `markPx`, `coin` (desc; `coin` asc). `null` sorts last |
 | `--limit` | (all) | Max rows after sort |
 | `--include-delisted` | `false` | Include delisted markets |
@@ -29,7 +32,9 @@ Columns: `coin`, `markPx`, `midPx`, `oraclePx`, `change24hPct`, `fundingHrPct`, 
 ```bash
 opencli hyperliquid markets --sort dayNtlVlm --limit 15
 opencli hyperliquid markets --coin HYPE -f json
-opencli hyperliquid markets --sort fundingAprPct --limit 20   # highest carry
+opencli hyperliquid markets --sort fundingAprPct --limit 20   # highest positive funding
+opencli hyperliquid markets --dex xyz --limit 20              # stock/index/commodity perps
+opencli hyperliquid markets --coin xyz:NVDA
 ```
 
 ### `spot-markets` — spot pairs table
@@ -38,31 +43,33 @@ opencli hyperliquid markets --sort fundingAprPct --limit 20   # highest carry
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--pair` | (all) | Filter by pair or base token (e.g. `PURR` or `PURR/USDC`) |
+| `--pair` | (all) | Filter by pair or base token, exact (e.g. `HYPE` or `HYPE/USDC`) |
 | `--sort` | `dayNtlVlm` | One of `dayNtlVlm`, `change24hPct`, `marketCap`, `markPx`, `pair` |
 | `--limit` | (all) | Max rows after sort |
-| `--canonical-only` | `false` | Only named pairs (hide `@index` pairs) |
+| `--canonical-only` | `false` | Only pairs the API flags canonical, which is just `PURR/USDC` (December 2026); not useful for screening |
 
-Columns: `pair`, `base`, `markPx`, `midPx`, `change24hPct`, `dayNtlVlm`, `circulatingSupply`, `marketCap`, `canonical`.
+Columns: `pair`, `coin` (raw API key, e.g. `@107`), `base`, `markPx`, `midPx`, `change24hPct`, `dayNtlVlm`, `circulatingSupply`, `marketCap`, `canonical`.
 
 ```bash
-opencli hyperliquid spot-markets --canonical-only --sort dayNtlVlm --limit 20
-opencli hyperliquid spot-markets --pair PURR -f json
+opencli hyperliquid spot-markets --limit 20
+opencli hyperliquid spot-markets --pair HYPE   # every quote currency
 ```
+
+`marketCap` is mark × the API's circulating supply. For bridged tokens (`UBTC`, `UETH`, `KHYPE`) that supply is nominal, so the figure is wrong.
 
 ### `mids` — all mid prices
 
-`allMids` (+ `spotMeta` to resolve names) → `coin`, `mid` for every market.
+`allMids` (+ `spotMeta` to resolve names) → `coin`, `mid` for every main-dex perp, spot pair, and outcome market.
 
 | Flag | Default | Notes |
 |---|---|---|
 | `--coin` | (all) | Case-insensitive **substring** filter |
 
-Non-canonical spot keys (`@<index>`) resolve to `BASE/QUOTE`; perp names and canonical pairs pass through; builder perp-dex keys (`#<n>`) are shown as-is.
+Spot keys (`@<index>`) resolve to `BASE/QUOTE`. Keys such as `#1149210` are sides of outcome (prediction) markets, priced 0 to 1. Builder-dex perps are not included; use `markets --dex`.
 
 ```bash
 opencli hyperliquid mids --coin BTC      # BTC, plus any pair containing "BTC"
-opencli hyperliquid mids -f json | jq '.[] | select(.coin=="ETH")'
+opencli hyperliquid mids -f json | jq '.data[] | select(.coin=="ETH")'
 ```
 
 ### `book` — L2 order book snapshot
@@ -71,7 +78,7 @@ opencli hyperliquid mids -f json | jq '.[] | select(.coin=="ETH")'
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--coin` | (required) | Coin or spot pair |
+| `--coin` | (required) | Perp, builder-dex perp, or spot pair |
 | `--depth` | `10` | Levels per side (1-20) |
 | `--n-sig-figs` | (full) | Price aggregation, 2-5 |
 
@@ -90,11 +97,13 @@ opencli hyperliquid book --coin BTC --n-sig-figs 3 -f json
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--coin` | (required) | Coin or spot pair |
+| `--coin` | (required) | Perp, builder-dex perp, or spot pair |
 | `--interval` | `1h` | `1m 3m 5m 15m 30m 1h 2h 4h 8h 12h 1d 3d 1w 1M` |
 | `--limit` | `100` | Number of candles (max 5000) |
 
 Columns: `time` (ISO, candle open), `open`, `high`, `low`, `close`, `volume`, `trades`.
+
+`1w` candles open on Thursday and `1M` candles are fixed 30-day blocks (both UTC), not calendar weeks or months. For a calendar month, use `1d` candles and aggregate them.
 
 ```bash
 opencli hyperliquid candles --coin BTC --interval 4h --limit 60
@@ -107,7 +116,7 @@ opencli hyperliquid candles --coin SOL --interval 1d --limit 30 -f csv
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--coin` | (required) | Coin (e.g. `BTC`) |
+| `--coin` | (required) | Perp (e.g. `BTC`, `xyz:NVDA`) |
 | `--hours` | `24` | Lookback window in hours |
 | `--limit` | (all) | Cap to most recent N |
 
@@ -120,7 +129,7 @@ opencli hyperliquid funding-history --coin ETH --hours 168 --limit 24 -f json
 
 ### `funding-compare` — cross-venue funding (arb screen)
 
-`predictedFundings` → per coin, each venue's predicted funding annualized to APR, plus HL-vs-venue spreads.
+`predictedFundings` → per coin, each venue's predicted funding annualized to APR, plus HL-vs-venue spreads. Main-dex perps only; delisted ones are omitted.
 
 | Flag | Default | Notes |
 |---|---|---|
@@ -130,7 +139,7 @@ opencli hyperliquid funding-history --coin ETH --hours 168 --limit 24 -f json
 
 Columns: `coin`, `hlAprPct`, `binanceAprPct`, `bybitAprPct`, `hlVsBinancePct`, `hlVsBybitPct`, `nextHlFunding`.
 
-Each venue is annualized with its own interval (HL hourly, Binance/Bybit usually 4h). `hlVsBinancePct = hlAprPct − binanceAprPct`; positive ⇒ HL longs pay more. Default sort surfaces the widest dislocations first. Treat as a screen — a real arb also pays exchange and transfer frictions.
+Each venue is annualized with its own interval (HL hourly; Binance and Bybit 1h, 4h, or 8h depending on the coin). `hlVsBinancePct = hlAprPct − binanceAprPct`; positive ⇒ HL longs pay more. Default sort surfaces the widest dislocations first. Treat as a screen — a real arb also pays exchange and transfer frictions.
 
 ```bash
 opencli hyperliquid funding-compare --limit 20            # widest HL/Binance gaps
@@ -143,7 +152,7 @@ opencli hyperliquid funding-compare --sort hlAprPct --limit 15   # highest HL ca
 ## Analyst workflows
 
 ### Funding carry scan
-1. `markets --sort fundingAprPct --limit 20` — highest (and, reversed mentally, lowest) annualized funding.
+1. `markets --sort fundingAprPct -f json` — sorted high to low, so the first rows have the highest funding and the last rows the most negative.
 2. `funding-history --coin <X> --hours 168` — confirm the rate is persistent, not a one-hour spike.
 3. `markets --coin <X>` — check open interest and premium to size whether the carry is tradeable.
 
@@ -157,6 +166,6 @@ opencli hyperliquid funding-compare --sort hlAprPct --limit 15   # highest HL ca
 2. `candles --coin <X> --interval 1h` — recent price action around the basis.
 
 ### Spot token snapshot
-1. `spot-markets --canonical-only --sort dayNtlVlm` — most active named pairs.
-2. `spot-markets --pair <BASE>` — price, 24h change, market cap for one token.
+1. `spot-markets --limit 20` — most active pairs by 24h volume.
+2. `spot-markets --pair <BASE>` — price, 24h change, and volume for one token, per quote currency.
 3. `book --coin <BASE>/USDC` — liquidity at top of book.

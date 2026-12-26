@@ -2,26 +2,36 @@
 
 Read-only [opencli](https://github.com/jackwener/opencli) adapter for the **TradingView desktop macOS app**. Exposes spot quotes, full options chains (with greeks/IV), expiries, screener (stocks/crypto/forex/futures/bonds), news, alerts, watchlists, symbol search, chart state, and chart screenshots — all by attaching to a logged-in TradingView.app over Chrome DevTools Protocol. No API key.
 
-This plugin lives inside the [`himself65/finance-skills`](https://github.com/himself65/finance-skills) monorepo. Install it via opencli's monorepo subpath syntax:
-
-```bash
-opencli plugin install github:himself65/finance-skills/tradingview
-```
+This adapter lives inside the [`himself65/finance-skills`](https://github.com/himself65/finance-skills) monorepo and works with opencli 2.x as a local adapter directory.
 
 ## Install + launch
 
 ```bash
 # Prereqs: Node ≥ 24 (see engines.node), TradingView.app installed + logged in
 npm install -g @jackwener/opencli
-opencli plugin install github:himself65/finance-skills/tradingview
+```
 
-# Relaunch TradingView with --remote-debugging-port (one-time per session)
+Then link the adapter. The link step is skipped if `~/.opencli/clis/tradingview` already exists.
+
+```bash
+REPO=~/.opencli/finance-skills
+if [ -d "$REPO/.git" ]; then git -C "$REPO" pull --ff-only; else git clone --depth 1 https://github.com/himself65/finance-skills.git "$REPO"; fi
+mkdir -p ~/.opencli/clis
+[ -e ~/.opencli/clis/tradingview ] || ln -s "$REPO/opencli-plugins/tradingview" ~/.opencli/clis/tradingview
+opencli adapter check tradingview
+```
+
+Relaunch TradingView with the debug port (once per app session):
+
+```bash
 opencli tradingview launch
 ```
 
-`launch` quits any running TradingView and reopens it with `--remote-debugging-port=9222`. Save chart layouts first.
+On opencli 1.x, use `opencli plugin install github:himself65/finance-skills/tradingview` instead; 2.x removed that command and ignores plugins installed with it.
 
-**Zero extra setup.** No `apps.yaml` registration, no Browser Bridge extension. The plugin attaches to CDP directly via Node's built-in WebSocket.
+`launch` quits any running TradingView and reopens it with `--remote-debugging-port=9222`. Save chart layouts first. For another port, pass `--port` and set `OPENCLI_CDP_ENDPOINT=http://127.0.0.1:<port>` for the other commands.
+
+**No other setup.** No Browser Bridge extension. The adapter attaches to CDP directly via Node's built-in WebSocket.
 
 ## Commands
 
@@ -30,15 +40,15 @@ opencli tradingview launch
 | Command | Description | Output columns |
 |---|---|---|
 | `tradingview launch` | Relaunch TradingView with CDP port enabled | `port`, `pid`, `ready` |
-| `tradingview status` | CDP connection state + active TradingView tabs | `connected`, `tabs` |
-| `tradingview chart-state` | Active chart's symbol/interval/layout | `layout_id`, `symbol`, `interval`, `url` |
-| `tradingview screenshot --output path.png` | PNG of an active chart tab | `path`, `bytes` |
+| `tradingview status` | CDP connection state + active TradingView tabs | `connected`, `tabs`, `endpoint` |
+| `tradingview chart-state` | Active chart's symbol/interval/layout | `layout_id`, `symbol`, `interval`, `url`, `tab_id` |
+| `tradingview screenshot --output path.png` | PNG of an active chart tab | `path`, `bytes`, `tab_id` |
 
 ### Quotes + options
 
 | Command | Description | Output columns |
 |---|---|---|
-| `tradingview quote --ticker X` | Single-symbol spot quote | `symbol`, `close`, `change`, `change_abs`, `currency`, `time` |
+| `tradingview quote --ticker X` | Single-symbol spot quote | `symbol`, `description`, `close`, `change`, `change_abs`, `currency`, `time` |
 | `tradingview options-chain --ticker X` | Options chain (full or ATM band) | `expiry`, `dte`, `strike`, `type`, `bid`, `ask`, `mid`, `iv`, `delta`, `gamma`, `theta`, `vega`, `rho`, `theo`, `bid_iv`, `ask_iv`, `symbol` |
 | `tradingview options-expiries --ticker X` | List available expiries | `expiry`, `dte`, `contracts_count` |
 
@@ -51,7 +61,7 @@ opencli tradingview launch
 | `tradingview screener --market <m> --columns <csv>` | Generic screener (stocks per country, crypto, forex, futures, bonds) | `symbol` + dynamic from `--columns` |
 | `tradingview search --query <text>` | Symbol search / autocomplete | `symbol`, `description`, `type`, `exchange`, `country`, `currency` |
 
-`screener` flags: `--market` (default `america`; supports ~70 country codes + `crypto`/`coin`/`forex`/`futures`/`bond`/`global`/`options`), `--columns` (CSV; append `|TF` for indicator timeframe like `RSI|60`), `--filter` (JSON array of `{left, operation, right}` clauses), `--sort field:asc|desc` (default `volume:desc`), `--tickers` (CSV of `EXCH:SYM`), `--label-product` (default `screener-stock`), `--limit` (1-500, default 50), `--offset`.
+`screener` flags: `--market` (default `america`; supports ~70 country codes + `crypto`/`coin`/`forex`/`futures`/`bond`/`cfd`/`economics2`/`global`), `--columns` (CSV; append `|TF` for indicator timeframe like `RSI|60`), `--filter` (JSON array of `{left, operation, right}` clauses), `--sort field:asc|desc` (default `volume:desc`), `--tickers` (CSV of `EXCH:SYM`), `--label-product` (default `screener-stock`), `--limit` (1-500, default 50), `--offset`.
 
 ### News + watchlists + alerts
 
@@ -67,7 +77,7 @@ opencli tradingview launch
 
 `alerts` flags: `--type {list|active|triggered|offline|log}` (default `list`).
 
-All commands accept `-f json|yaml|md|csv|table`.
+All commands accept `-f json|jsonl|yaml|md|csv|table`. opencli 2.x defaults to JSON in an `{"ok":true,"data":[...]}` envelope.
 
 ## Data path
 
@@ -83,7 +93,7 @@ This was discovered the hard way: page-context `fetch()` from any TradingView pa
 **Endpoint families used:**
 - `scanner.tradingview.com/{market}/scan2` — quotes, options, screener (POST)
 - `news-headlines.tradingview.com/v2/{headlines,story}` — news (GET)
-- `pricealerts.tradingview.com/{list_alerts,...}` — alerts (GET)
+- `pricealerts.tradingview.com/list_alerts` (GET), `/list_fires` and `/get_offline_fires` (POST) — alerts; failures arrive as HTTP 200 with `s: "error"`
 - `www.tradingview.com/api/v1/symbols_list/...` — watchlists (GET)
 - `symbol-search.tradingview.com/symbol_search/v3/` — search (GET)
 
@@ -95,18 +105,18 @@ No bearer token, no API key. The adapter relies entirely on the desktop app's lo
 
 ## Status
 
-**v0.1 — verified live against TradingView desktop app on macOS.** All 12 commands smoke-tested end-to-end (quote → MU @ $746.81, options-chain → 7,426 contracts, news → 200 headlines, screener → top mcap, etc.). Wire shapes are the actual ones the desktop app uses (captured via CDP Network domain).
+**v0.2 (December 2026).** On opencli 2.2.0, every command loads and `quote`, `options-chain`, `options-expiries`, `screener`, `search`, and `news` were run against the live endpoints without a login. `watchlists` and `alerts` were only checked as far as the endpoints' login errors; the `alerts` paths for `triggered`, `log`, and `offline` replace endpoints that no longer exist, and their logged-in responses have not been verified. The CDP attach and chart selectors were last verified against the desktop app in v0.1.
 
 Known limitations:
 - macOS only (`launch` uses `open -a TradingView`).
 - `chart-state` symbol/interval detection is best-effort — DOM selectors may need adjustment as TradingView updates the UI; the layout id and URL are always correct.
-- No tier-degraded gracefully — empty options chains may indicate the logged-in account's tier doesn't include that symbol's options.
+- `iv` is one value per strike, identical for the call and the put. Use `bid_iv`/`ask_iv` for per-contract IV.
 
 ## Layout
 
 ```
 opencli-plugins/tradingview/
-├── opencli-plugin.json        # plugin manifest
+├── opencli-plugin.json        # manifest, read by opencli 1.x only
 ├── package.json               # Node package (type: module)
 ├── lib/
 │   ├── cookies.js             # CDP Storage.getCookies harvest + tradingViewFetch helper

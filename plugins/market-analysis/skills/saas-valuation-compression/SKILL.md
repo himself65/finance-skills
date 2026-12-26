@@ -19,8 +19,9 @@ For a given SaaS company, research its funding history and compute ARR-based val
 multiples at each round. Then explain the compression (or expansion) using a structured
 framework that covers macro rates, growth trajectory, narrative shifts, and comparables.
 
-Render the output as an inline visualization (using the Visualizer tool) plus a concise
-prose explanation, rather than a wall of numbers.
+Render the output as an inline visualization plus a concise prose explanation, rather than a
+wall of numbers. If the host has no inline visualization tool (most CLI agents), use one compact
+markdown table per chart instead.
 
 ---
 
@@ -34,7 +35,7 @@ Research these, running independent searches in parallel:
 - **ARR at or near each round date** — from press coverage, founder interviews, or investor posts; note when a figure is estimated.
 - **Growth and retention around each round** — ARR growth rate, NRR, churn, notable customers.
 - **Narrative context** — AI positioning and product launches, category leadership, competitive moves.
-- **Private-market SaaS multiples at each round date** — fall back on the dated tables in `references/benchmarks.md` when search is thin.
+- **Market multiples at each round date** — fall back on the dated tables in `references/benchmarks.md` when search is thin. Venture-round, private M&A, and public medians differ by 10x or more in the same quarter, so compare a venture round only with venture rounds and use public medians for direction.
 
 ### 2. Build the Data Model
 
@@ -47,7 +48,8 @@ For each funding round, extract or estimate:
 | Amount raised | Direct from search |
 | Post-money valuation | Direct or compute from ownership %; if unavailable, note as estimated |
 | ARR at round date | Search explicitly; if not found, estimate from customer count x ARPC or interpolate |
-| ARR multiple | `valuation / ARR` |
+| ARR multiple | `post-money valuation / ARR`; record the ARR date and definition, since "annualized revenue" of a usage-based or AI product is not contracted ARR |
+| Round type | Primary, tender/secondary, or extension; note reported structure (liquidation preference above 1x, ratchets), which inflates the headline price |
 | Lead investor | Direct |
 
 **ARR estimation heuristics (when not public):**
@@ -70,13 +72,13 @@ The three changes multiply rather than add: `valuation multiplier = ARR multipli
 
 ### 4. Attribute Compression to Causes
 
-Use this checklist. For each cause, rate it: Primary / Contributing / Not applicable. `references/benchmarks.md` has dated private-market median multiples by period, public-software drawdowns, and known round-pair comparables for context.
+Use this checklist. For each cause, rate it: Primary / Contributing / Not applicable. `references/benchmarks.md` has dated market multiples, public-software drawdowns, and known round-pair comparables for context.
 
 **Macro / Rate Environment**
-- Was the earlier round priced during the 2020–2021 ZIRP bubble? (typically a ~2–5x artificial premium)
+- Was the earlier round priced during the 2020–2021 ZIRP bubble? (the public SaaS median fell about 2.4x from its August 2021 peak to the end of 2023)
 - Was the later round priced during the 2022–2023 rate hikes? (removes the bubble premium)
-- Was the later round priced during or just after a sector-wide public-software selloff, such as the April 2026 meltdown? Private marks typically lag public ones by 1–2 quarters.
-- How does each round's multiple compare with the private-market median for its date?
+- Was the later round priced during or just after a sector-wide public-software selloff, such as the January–April 2026 one? Private marks typically lag public ones by 1–2 quarters.
+- How does each round's multiple compare with other venture rounds priced near its date?
 
 **Growth Deceleration**
 - Did YoY ARR growth rate slow materially between rounds? (most common cause)
@@ -90,7 +92,8 @@ Use this checklist. For each cause, rate it: Primary / Contributing / Not applic
 - Does the company serve AI-native companies (OpenAI, Anthropic, etc.) as customers? → premium
 - Did the company pivot to AI narrative credibly? → premium
 - Did the company fail to articulate AI story? → discount vs peers
-- In a macro-driven selloff an AI premium may be necessary but not sufficient — the April 2026 drawdowns in `references/benchmarks.md` show strong AI names falling with the sector.
+- Is the product itself exposed to AI substitution (seat-based workflow tools, content, support)? The 2026 software selloff was driven by that fear, not by rates, so rate it here rather than under Macro.
+- An AI story alone did not protect public multiples in that selloff; see the drawdowns in `references/benchmarks.md`.
 
 **Competitive / Market**
 - Market saturation signal (e.g., Okta pressure on WorkOS, Auth0 competition)
@@ -102,15 +105,15 @@ Use this checklist. For each cause, rate it: Primary / Contributing / Not applic
 
 ### 5. Build the Visualization
 
-Use the Visualizer tool to render:
+Render:
 
 1. **Metric cards row** — valuation at each round, ARR at each round, multiple at each round, compression %
 2. **Line chart** — ARR multiple over time for the company vs macro SaaS median
 3. **Bar chart** — valuation growth vs ARR growth vs multiple change (decomposition, in log terms so the parts add up)
-4. **Comparison bar** — company compression vs 2–3 peer comparables (Vercel, Netlify, Fastly, or sector peers)
+4. **Comparison bar** — company compression vs 2–3 sector peers
 5. **Cause attribution table** inline in prose (Primary / Contributing / N/A per factor)
 
-See design guidance: use teal for positive/growth, coral for compression/negative, gray for macro baseline, blue for valuation figures. Follow the CSS variable system throughout.
+Use teal for growth, coral for compression, gray for the macro baseline, and blue for valuation figures.
 
 ### 6. Write the Prose Summary
 
@@ -139,4 +142,4 @@ Put the inline visualization first, followed by the prose summary. Flag your dat
 
 ## Reference Files
 
-- `references/benchmarks.md` — Dated private-market ARR multiples by period, April 2026 public SaaS drawdowns, and known round-pair comparables
+- `references/benchmarks.md` — Dated public, private M&A, and venture-round multiples; the 2026 public SaaS drawdowns; and known round-pair comparables

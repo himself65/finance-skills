@@ -21,7 +21,7 @@ cli({
   strategy: Strategy.PUBLIC,
   browser: false,
   args: [
-    { name: 'port', type: 'int', default: DEFAULT_PORT, help: `CDP port (default ${DEFAULT_PORT})` },
+    { name: 'port', type: 'int', default: DEFAULT_PORT, help: `CDP port (default ${DEFAULT_PORT}). For another port, also set OPENCLI_CDP_ENDPOINT=http://127.0.0.1:<port> for later commands.` },
   ],
   columns: ['port', 'pid', 'ready'],
   func: async (args) => {

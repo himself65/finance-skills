@@ -4,9 +4,9 @@ Read-only Y Combinator company data skill using the [yc-oss/api](https://github.
 
 ## What it does
 
-Fetches Y Combinator company data for startup and venture research — company profiles, batch listings, industry/tag breakdowns, hiring status, and diversity data. Capabilities include:
+Fetches Y Combinator company data for startup and venture research — company profiles, batch listings, industry/tag breakdowns, and hiring status. Capabilities include:
 
-- **Company collections** — top companies, all companies, currently hiring, non-profits, diversity data
+- **Company collections** — top companies, all companies, currently hiring, non-profits
 - **Batch lookup** — companies by YC batch (e.g., Winter 2025, Summer 2024)
 - **Industry filter** — companies by industry (fintech, healthcare, B2B, etc.)
 - **Tag filter** — companies by tag (AI, developer tools, SaaS, climate, etc.)

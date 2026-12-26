@@ -63,18 +63,6 @@
         "authentication": "ON_USE"
       },
       "category": "Productivity"
-    },
-    {
-      "name": "finance-skill-creator",
-      "source": {
-        "source": "local",
-        "path": "./plugins/skill-creator"
-      },
-      "policy": {
-        "installation": "AVAILABLE",
-        "authentication": "ON_USE"
-      },
-      "category": "Productivity"
     }
   ]
 }

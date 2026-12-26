@@ -1,12 +1,12 @@
 # hyperliquid-reader
 
-Read-only Hyperliquid market-data reader via [opencli](https://github.com/jackwener/opencli) + the [`hyperliquid`](../../../../opencli-plugins/hyperliquid/) opencli plugin shipped alongside this skill.
+Read-only Hyperliquid market-data reader via [opencli](https://github.com/jackwener/opencli) + the [`hyperliquid`](../../../../opencli-plugins/hyperliquid/) opencli adapter in this repo.
 
 ## What it does
 
 Reads [Hyperliquid](https://app.hyperliquid.xyz)'s **public info API** — no API key, no wallet, no login, no scraping. Capabilities:
 
-- **Perp markets** — mark/oracle/mid price, 24h change, hourly funding + annualized APR, open interest (coins + notional), and 24h volume for every perpetual
+- **Perp markets** — mark/oracle/mid price, 24h change, hourly funding + annualized APR, open interest (coins + notional), and 24h volume for every perpetual, including builder-dex (HIP-3) stock, index, and commodity perps such as `xyz:NVDA`
 - **Spot markets** — pair price, 24h change, volume, circulating supply, market cap
 - **Mids** — current mid price for every perp + spot market in one call
 - **Order book** — L2 snapshot, top N levels per side, with spread
@@ -46,8 +46,8 @@ See the [main README](../../../../README.md) for more installation options.
 
 ## Prerequisites
 
-- Node.js >= 24 — for `npm install -g @jackwener/opencli`, and required by the plugin's `engines.node`
-- The `hyperliquid` opencli plugin: `opencli plugin install github:himself65/finance-skills/hyperliquid` (installs from this repo's monorepo subpath)
+- Node.js >= 24 for `npm install -g @jackwener/opencli` and the adapter
+- opencli 2.x with the `hyperliquid` adapter linked into `~/.opencli/clis/`; Step 1 of [`SKILL.md`](SKILL.md) has the commands
 
 No API key, no wallet, no launch step.
 

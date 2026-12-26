@@ -17,15 +17,13 @@ description: >
 
 If your host has not already executed the shell probes below (for example, in Codex), run the commands inside the `!` wrappers with its shell tool before choosing a setup path. Use the actual output; if shell access is unavailable, report that limitation.
 
-Generic fallback for any source opencli supports via its [adapter registry](https://github.com/jackwener/opencli) (100+ sites, growing). Use this skill only when **no dedicated finance-skill covers the source** — the specialized skills (`twitter-reader`, `linkedin-reader`, `discord-reader`, `telegram-reader`, `yc-reader`) are always preferred when the request matches one of them.
+Generic fallback for any source with an [opencli](https://github.com/jackwener/opencli) adapter. Use it only when **no dedicated finance-skill covers the source**.
 
-**This skill is read-only.** Write commands that opencli exposes (post, like, comment, send, save, upvote, subscribe, follow, delete, reply-dm, etc.) must not be invoked.
+**This skill is read-only.** Run only commands whose `access` is `read`.
 
 ---
 
 ## Step 1: Decide Whether to Use This Skill
-
-Only use this skill if the request **cannot** be handled by a more specific skill.
 
 | If the user asks about… | Use this skill instead |
 |---|---|
@@ -34,9 +32,11 @@ Only use this skill if the request **cannot** be handled by a more specific skil
 | Discord | `discord-reader` |
 | Telegram | `telegram-reader` |
 | Y Combinator | `yc-reader` |
-| Anything else opencli supports (Yahoo Finance, Bloomberg, Reuters, Reddit, HackerNews, Eastmoney, Xueqiu, Substack, arXiv, etc.) | **this skill** |
+| TradingView or Hyperliquid | `tradingview-reader`, `hyperliquid-reader` |
+| US stock prices, fundamentals, or option chains | `yfinance-data` |
+| Anything else opencli supports | **this skill** |
 
-If the source is not in opencli's registry either, stop and tell the user the request isn't covered — don't fall back to ad-hoc scraping.
+If one of those skills is not installed, continue here. If opencli has no adapter for the source either, tell the user the request isn't covered rather than scraping it ad hoc.
 
 ---
 
@@ -45,207 +45,78 @@ If the source is not in opencli's registry either, stop and tell the user the re
 **Current environment status:**
 
 ```
-!`(command -v opencli && opencli doctor 2>&1 | head -5 && echo "READY" || echo "SETUP_NEEDED") 2>/dev/null || echo "NOT_INSTALLED"`
+!`(if command -v opencli >/dev/null; then opencli --version; opencli doctor -f json 2>&1 | grep -Eq '"extensionConnected": *true' && echo READY || echo SETUP_NEEDED; else echo NOT_INSTALLED; fi) 2>/dev/null`
 ```
 
-If `NOT_INSTALLED`:
-
-```bash
-npm install -g @jackwener/opencli
-```
-
-If `SETUP_NEEDED`, guide the user through Browser Bridge setup (only required for adapters whose strategy is `COOKIE`, `HEADER`, `INTERCEPT`, or `UI` — `PUBLIC` and `LOCAL` adapters work without a browser):
-
-1. Download the latest `opencli-extension-v{version}.zip` from the [GitHub Releases page](https://github.com/jackwener/opencli/releases)
-2. Unzip it, open `chrome://extensions` in Chrome, enable **Developer mode**
-3. Click **Load unpacked** and select the unzipped folder
-4. Make sure Chrome is logged into the target site, then re-run `opencli doctor`
-
-Requires Node.js >= 20 (or Bun >= 1.0).
+- `NOT_INSTALLED`: `npm install -g @jackwener/opencli` (Node.js >= 20.18.1).
+- Version 1.x: the commands and output below target 2.x. Tell the user that upgrading removes the 1.x plugin and desktop-app commands, then run the same install command if they agree.
+- `SETUP_NEEDED`: the Browser Bridge extension is not connected. Commands whose help says `Browser: no` still work. For the others, ask the user to install **OpenCLI** from the [Chrome Web Store](https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk), log into the target site in that Chrome profile, and re-run `opencli doctor` (check `data.extensionConnected`; the exit code is 0 either way).
 
 ---
 
-## Step 3: Discover the Right Command
+## Step 3: Discover the Command
 
-**Do not guess command names or flags** — the registry has 500+ commands and changes weekly. Instead:
+The registry has over 1,200 commands and changes often, so look commands up instead of recalling them:
 
 ```bash
-# Full registry (grouped by site), machine-readable JSON
-opencli list -f json
-
-# Filter to a site
-opencli list | grep -i <site>
-
-# Site-level help (all commands + flags)
-opencli <site> --help
-
-# Command-level help (positional args + flags + defaults)
-opencli <site> <command> --help
+opencli list 'options'                       # search names and descriptions
+opencli list --site eastmoney --limit 100    # every command for one site
+opencli <site> --help                        # same, with [read] / [write] markers
+opencli <site> <command> --help -f json      # arguments, defaults, columns, access, browser
 ```
 
-The `opencli list -f json` entry for each command includes:
-- `site` — adapter namespace (e.g., `yahoo-finance`)
-- `name` — subcommand (e.g., `quote`)
-- `strategy` — `PUBLIC` / `COOKIE` / `HEADER` / `INTERCEPT` / `UI` / `LOCAL` — tells you if a browser login is needed
-- `description`, `args`, `columns` — canonical metadata
+`opencli list` returns 25 rows by default (max 100). When `data.nextOffset` is present there are more: pass it as `--offset`.
 
-Use `opencli list -f json` as the source of truth. Never paste a site list into the plan from memory; adapters are added every week.
+Read three things from the command help before running it:
 
-### Quick map of the most common finance / research sources
+- **`access`**: run it only if it is `read`. Skip anything marked `write`, including `login`, which opens a sign-in window the user should handle.
+- **`browser`**: `true` means it drives the user's Chrome session and needs the extension, plus a login on sites that require one. `false` is plain HTTP and works without Chrome.
+- **`description`**: some `read` commands return the user's own account data (saved items, history, orders, messages, holdings). Run those only when the user asks for them.
 
-The table below is a **shortlist**, not exhaustive — always confirm with `opencli <site> --help`.
+For finance sites, read `references/finance-sources.md` first: several commands return something other than what their name suggests.
 
-| Source | Site slug | Common commands |
+---
+
+## Step 4: Execute the Command
+
+```bash
+opencli hackernews top --limit 20
+opencli reddit subreddit wallstreetbets --sort top --time day --limit 20
+opencli eastmoney kuaixun --limit 20
+opencli bloomberg markets --limit 20
+opencli arxiv search 'volatility surface' --limit 10
+opencli substack search 'credit spreads' --limit 10
+opencli web read --url 'https://example.com/article' --stdout true
+```
+
+- Always pass `--limit` where the command has one. Defaults vary, and Bloomberg's is 1.
+- `web read` saves Markdown and images under `./web-articles` unless you pass `--stdout true`, which prints the Markdown without the JSON envelope. It uses the user's Chrome.
+- Put queries with `$` in single quotes.
+
+Output is JSON by default, wrapped in an envelope: rows are in `data` when `ok` is true, and `error.code`, `error.message`, and `error.hint` explain a failure. `-f csv`, `-f md`, `-f yaml`, and `-f table` are also available; CSV prints bare rows without the envelope.
+
+---
+
+## Step 5: Handle Failures
+
+| Exit code | Meaning | What to do |
 |---|---|---|
-| Yahoo Finance | `yahoo-finance` | `quote` |
-| Bloomberg | `bloomberg` | `markets`, `economics`, `industries`, `tech`, `politics`, `opinions`, `news`, `businessweek`, `feeds`, `main` |
-| Reuters | `reuters` | `search` |
-| Eastmoney (东方财富) | `eastmoney` | `quote`, `rank`, `kline`, `sectors`, `etf`, `holders`, `money-flow`, `northbound`, `longhu`, `kuaixun`, `convertible`, `index-board`, `announcement`, `hot-rank` |
-| Xueqiu (雪球) | `xueqiu` | `stock`, `hot-stock`, `hot`, `feed`, `comments`, `watchlist`, `search`, `groups`, `fund-snapshot`, `fund-holdings`, `earnings-date`, `kline` |
-| Sinafinance | `sinafinance` | (see `--help`) |
-| TDX / THS | `tdx`, `ths` | (see `--help`) |
-| Barchart (options) | `barchart` | `quote`, `options`, `flow`, `greeks` |
-| Reddit | `reddit` | `hot`, `popular`, `frontpage`, `search`, `subreddit`, `read`, `user`, `user-posts`, `user-comments`, `saved` |
-| HackerNews | `hackernews` | `top`, `best`, `new`, `ask`, `show`, `jobs`, `user`, `search` |
-| Substack | `substack` | `feed`, `publication`, `search` |
-| Medium | `medium` | (see `--help`) |
-| arXiv | `arxiv` | (see `--help`) |
-| Google Scholar | `google-scholar` | (see `--help`) |
-| Weibo | `weibo` | (see `--help`) |
-| Bilibili | `bilibili` | `hot`, `video` + more |
-| Xiaohongshu (小红书) | `xiaohongshu` | (see `--help`) |
-| Rednote (小红书 international) | `rednote` | (see `--help` — mirrors `xiaohongshu`) |
-| Zhihu | `zhihu` | (see `--help`) |
-| Baidu Scholar | `baidu-scholar` | (see `--help`) |
-| Wanfang | `wanfang` | (see `--help`) |
-| 36kr | `36kr` | (see `--help`) |
-| Jike | `jike` | (see `--help`) |
-| Bluesky | `bluesky` | (see `--help`) |
-| Apple Podcasts | `apple-podcasts` | (see `--help`) |
-| Xiaoyuzhou (podcasts) | `xiaoyuzhou` | (see `--help`) |
-| Spotify | `spotify` | (see `--help`) |
-| YouTube | `youtube` | (see `--help`) |
-| Weixin Official Account | `weixin` | (see `--help` — `drafts` is read; `create-draft` is write) |
-| Toutiao | `toutiao` | `articles` |
-| Government policy / law | `gov-policy`, `gov-law` | (see `--help`) |
-| Web download / reader | `web` | `read`, `download` |
+| 2 | Bad argument or unknown command | Re-read the command help |
+| 66 | Empty result | Try a broader query; some commands return an empty `data` list with exit 0 instead |
+| 69 | Browser Bridge not connected | `opencli daemon restart`, then `opencli doctor` |
+| 75 | Timed out | Retry once |
+| 77 | Not logged in | Ask the user to log into the site in Chrome |
 
-For anything not listed, run `opencli list -f json` and filter.
+A CAPTCHA or rate limit is not an adapter fault: wait, or ask the user to open the site. If the command still fails, the site has probably changed. Re-run it with `--trace retain-on-failure`; the error then includes a `trace.summaryPath` with the diagnosis. Tell the user which adapter broke and that they can report it at https://github.com/jackwener/opencli/issues. Traces can contain session details, so don't post one for them, and don't silently switch to hand-rolled scraping.
 
 ---
 
-## Step 4: Check the Adapter's Strategy Before Running
+## Step 6: Present the Results
 
-Run `opencli list -f json` (or `opencli <site> <command> --help`) and read the `strategy` field:
-
-| Strategy | What it means | Preconditions |
-|---|---|---|
-| `PUBLIC` | Pure HTTP; no browser needed | None |
-| `LOCAL` | Talks to a local endpoint | Local service running |
-| `COOKIE` / `HEADER` | Reuses your Chrome login for the site | Chrome logged into the site + Browser Bridge extension loaded |
-| `INTERCEPT` | Opens an automation window to capture a signed request | Same as COOKIE; be patient — may take several seconds |
-| `UI` | Full DOM interaction | Same as COOKIE; slowest; results depend on the site's current layout |
-
-If the user doesn't have a login and the adapter's strategy is not `PUBLIC` / `LOCAL`, tell them they need to log into the site in Chrome before retrying.
-
----
-
-## Step 5: Execute the Command
-
-### General pattern
-
-```bash
-opencli <site> <command> [positional-args] [flags] -f json
-```
-
-### Universal flags
-
-| Flag | Effect |
-|---|---|
-| `-f json` | Structured JSON — always prefer this for agent processing |
-| `-f yaml` / `-f csv` / `-f md` / `-f table` / `-f plain` | Other formats |
-| `-v` | Verbose logging (also sets `OPENCLI_VERBOSE=1`) |
-| `--live` | Keep the automation window open after the command (browser-backed adapters only) |
-| `--focus` | Open the automation window in the foreground (browser-backed adapters only) |
-
-Command-specific flags (`--limit`, `--filter`, `--type`, etc.) are **not** universal — always check `opencli <site> <command> --help`.
-
-### Examples
-
-```bash
-# Yahoo Finance quote (PUBLIC)
-opencli yahoo-finance quote AAPL -f json
-
-# Reddit hot posts in a subreddit (COOKIE or PUBLIC depending on subreddit)
-opencli reddit subreddit wallstreetbets --limit 20 -f json
-opencli reddit search "SPY options" --limit 15 -f json
-
-# HackerNews top (PUBLIC)
-opencli hackernews top --limit 20 -f json
-
-# Eastmoney hot rank (PUBLIC)
-opencli eastmoney hot-rank -f json
-
-# Xueqiu hot stocks (PUBLIC or COOKIE)
-opencli xueqiu hot-stock -f json
-opencli xueqiu stock SH600519 -f json
-
-# Bloomberg markets headlines (COOKIE)
-opencli bloomberg markets -f json
-
-# arXiv paper search (PUBLIC)
-opencli arxiv search "volatility surface" --limit 10 -f json
-
-# Substack feed
-opencli substack feed --limit 20 -f json
-
-# Web page → readable markdown (PUBLIC)
-opencli web read "https://example.com/article" -f json
-```
-
-### Key rules
-
-1. **Always use `opencli <site> <command> --help`** before constructing a command you haven't run this session — don't assume flag names.
-2. **Use `-f json`** for programmatic processing.
-3. **Start with a small `--limit`** (10–20) to validate the shape before pulling more.
-4. **Check `strategy` before running a browser-backed adapter** — if the user isn't logged in, a `COOKIE` / `UI` adapter will fail.
-5. **Read-only — skip write commands.** Common write command names across adapters: `post`, `reply`, `comment`, `like`, `unlike`, `upvote`, `save`, `subscribe`, `unsubscribe`, `follow`, `unfollow`, `block`, `unblock`, `delete`, `bookmark`, `unbookmark`, `send`, `create-draft`, `reply-dm`, `accept`. If you're unsure whether a command is read or write, check the `description` in `opencli list -f json`; if it suggests a mutation, skip it.
-
----
-
-## Step 6: Handle Failures
-
-If a command returns empty or errors out, the site may have changed its selectors / API. opencli has a built-in self-repair loop:
-
-```bash
-# Re-run with diagnostic context
-OPENCLI_DIAGNOSTIC=1 opencli <site> <command> <args>
-```
-
-This emits a structured `RepairContext` that identifies the failing adapter's source path. Possible responses:
-
-1. If the user has the `opencli-autofix` skill installed, tell them to run that skill.
-2. If not, suggest they file an issue at https://github.com/jackwener/opencli/issues with the `RepairContext` output.
-3. Don't silently fall back to hand-rolled scraping — that hides the bug from the upstream registry.
-
-Rate limits on the target site can also cause empty results; wait and retry.
-
----
-
-## Step 7: Present the Results
-
-1. **Summarize the data** for the user's actual question, don't just dump the raw JSON.
-2. **Include source attribution** — site name + URL for each item where available.
-3. **For market data**, surface price / % change / volume / market cap and flag anomalies.
-4. **For news/posts**, highlight headlines, timestamps, and key quotes.
-5. **For research (arXiv, Scholar)**, include title, authors, abstract, and link.
-6. **Treat browser sessions as private** — never echo CDP endpoints, cookies, or auth tokens.
+Answer the user's actual question instead of dumping JSON. Attribute each item to its site with a URL where available. For market data, give price, change, volume, and the as-of time or session, and state the currency and units, which many Chinese adapters leave implicit. For posts and news, give timestamps and engagement; for papers, title, authors, date, and link. Keep browser session details private.
 
 ---
 
 ## Reference Files
 
-- `references/discovery.md` — How to navigate `opencli list`, `opencli <site> --help`, and the JSON schema of registry entries
-- `references/finance-sources.md` — Detailed notes on the finance-heavy adapters (Yahoo Finance, Bloomberg, Eastmoney, Xueqiu, Barchart, Reuters, Reddit, HackerNews) and which commands are read vs write
-
-Read these reference files when you need concrete examples for a specific site, or when the user asks for a capability not covered by one of the dedicated readers.
+- `references/finance-sources.md` — finance adapters worth knowing, symbol formats, and fields that mislead

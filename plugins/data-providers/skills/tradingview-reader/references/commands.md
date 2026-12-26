@@ -1,472 +1,224 @@
 # opencli TradingView Command Reference (Read-Only)
 
-Complete read-only reference for the `tradingview` opencli adapter that lives in this repo's [`opencli-plugins/tradingview`](../../../../../opencli-plugins/tradingview/) tree, scoped to financial research use cases.
+Contents: [status](#status) · [launch](#launch) · [quote](#quote) · [options-expiries](#options-expiries) · [options-chain](#options-chain) · [screener](#screener) · [search](#search) · [news](#news) · [watchlists](#watchlists) · [alerts](#alerts) · [chart-state](#chart-state) · [screenshot](#screenshot) · [Limitations](#limitations)
 
-Install: `npm install -g @jackwener/opencli && opencli plugin install github:himself65/finance-skills/tradingview`
-
-**This skill is read-only.** No write operations, no trade execution.
-
----
-
-## Setup
-
-The adapter connects to a running `TradingView.app` over Chrome DevTools Protocol (CDP) — no bot account, no API key, no Browser Bridge extension.
-
-**Requirements:**
-1. Node.js >= 24 (the `tradingview` plugin declares `engines.node >= 24`)
-2. `TradingView.app` installed on macOS, logged in
-3. App launched with `--remote-debugging-port=9222` (the `launch` command handles this)
-
-**Launch with CDP:**
-
-```bash
-opencli tradingview launch              # default port 9222
-opencli tradingview launch --port 9333  # custom port
-```
-
-The `launch` step quits any running TradingView and reopens it with the debug port. Warn the user to save chart layouts first.
-
-**Verify connectivity:**
-
-```bash
-opencli tradingview status
-```
-
----
-
-## Read Operations
-
-### launch
-
-Quits any running TradingView and re-launches it with `--remote-debugging-port` enabled. Polls `/json/version` until the app is reachable.
-
-```bash
-opencli tradingview launch
-opencli tradingview launch --port 9333
-opencli tradingview launch -f json
-```
-
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--port` | no | `9222` | CDP port |
-| `-f, --format` | no | `table` | `table\|json\|yaml\|md\|csv` |
-
-**Output columns:** `port`, `pid`, `ready`
+Setup is in Step 1 of `SKILL.md`. Every command also takes `-f json|jsonl|yaml|md|csv|table`; with opencli 2.x the default is JSON with the rows under `data`. Field behavior below was checked against the live endpoints in December 2026.
 
 ---
 
 ### status
 
-Reports CDP connection state and lists active TradingView tabs (chart, symbol page, options page).
+CDP connection state and open TradingView tabs. Always exits 0; read `connected`.
 
-```bash
-opencli tradingview status
-opencli tradingview status -f json
-```
+**Output:** `connected`, `tabs[]` (`id`, `type`, `url`, `title`), `endpoint`, and `error` when not connected.
 
-**Output columns:** `connected`, `tabs[]` (each tab has `id`, `type`, `url`, `title`)
+---
 
-Use `OPENCLI_CDP_TARGET=tradingview.com` to disambiguate when multiple Electron CDP sessions are running on the host.
+### launch
+
+Quits a running TradingView and reopens it with the debug port. macOS only. Ask the user first.
+
+| Flag | Default | Notes |
+|---|---|---|
+| `--port` | `9222` | For another port, set `OPENCLI_CDP_ENDPOINT=http://127.0.0.1:<port>` for all later commands |
+
+**Output:** `port`, `pid` (of the `open` helper, not the app), `ready`. If `ready` is false, the app did not quit or is still starting; run `status` again after a few seconds.
 
 ---
 
 ### quote
 
-Single-symbol spot quote, backed by `scanner.tradingview.com/global/scan2`.
-
 ```bash
 opencli tradingview quote --ticker AAPL
-opencli tradingview quote --ticker SPY --exchange NYSEARCA -f json
-opencli tradingview quote --ticker BABA --exchange NYSE
+opencli tradingview quote --ticker SPY --exchange AMEX
 ```
 
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--ticker` | yes | — | Symbol (e.g. `AAPL`) |
-| `--exchange` | no | `NASDAQ` | TradingView exchange code (`NASDAQ`, `NYSE`, `NYSEARCA`, ...) |
-| `-f, --format` | no | `table` | `table\|json\|yaml\|md\|csv` |
+| Flag | Default | Notes |
+|---|---|---|
+| `--ticker` | required | e.g. `AAPL`, `BRK.B` |
+| `--exchange` | `NASDAQ` | `NYSE`; `AMEX` for NYSE Arca ETFs (`NYSEARCA` is accepted and mapped); `SP` for SPX; `CBOE` for VIX |
 
-**Output columns:** `symbol`, `close`, `change`, `change_abs`, `currency`, `time`
-
----
-
-### options-chain
-
-Full options chain or filtered slice. Backed by `scanner.tradingview.com/options/scan2`. Returns one row per (expiry × strike × type) tuple — the response is the entire chain in one request, not paginated.
-
-```bash
-# Full chain (every expiry, every strike, calls + puts) — can be 3,000+ rows
-opencli tradingview options-chain --ticker SNDK -f json
-
-# One expiry, ATM ± 6 strikes, both call and put
-opencli tradingview options-chain --ticker SNDK --expiry 2026-05-22 \
-    --strikes-around-spot 6 -f json
-
-# Calls only, full strike list, single expiry
-opencli tradingview options-chain --ticker NVDA --expiry 2026-06-19 \
-    --type call --strikes-around-spot 0 -f json
-
-# CSV export for spreadsheet analysis
-opencli tradingview options-chain --ticker AAPL --expiry 2026-05-15 -f csv
-```
-
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--ticker` | yes | — | Underlying ticker |
-| `--exchange` | no | `NASDAQ` | TradingView exchange code |
-| `--expiry` | no | all | ISO date (`YYYY-MM-DD`) |
-| `--type` | no | both | `call` or `put` |
-| `--strikes-around-spot` | no | `6` | Half-band; total strikes = 2N+1. `0` = full strike list. |
-| `-f, --format` | no | `table` | `table\|json\|yaml\|md\|csv` |
-
-**Output columns:** `expiry`, `dte`, `strike`, `type`, `bid`, `ask`, `mid`, `iv`, `delta`, `gamma`, `theta`, `vega`, `rho`, `theo`, `bid_iv`, `ask_iv`, `symbol`
-
-**Symbol format:** `OPRA:<ROOT><YY><MM><DD><C|P><STRIKE>` (OCC-style, e.g. `OPRA:SNDK260522C2090.0`).
-
-**Sample row (JSON):**
-
-```json
-{
-  "expiry": "2026-05-22", "dte": 12, "strike": 2090, "type": "call",
-  "bid": 12.9, "ask": 18.4, "mid": 15.65, "iv": 1.0953,
-  "delta": 0.1035, "gamma": 0.000542, "theta": -2.177, "vega": 0.5456, "rho": 0.0552,
-  "theo": 15.0, "bid_iv": 1.0546, "ask_iv": 1.1540,
-  "symbol": "OPRA:SNDK260522C2090.0"
-}
-```
-
-#### Common analyst workflows
-
-- **IV regime check:** `--strikes-around-spot 0 --expiry <next-monthly>` → look at ATM IV vs IV at ±20%.
-- **Skew measurement:** filter calls and puts at equidistant OTM strikes (e.g. ±10% from spot), compare IVs to quantify put skew.
-- **Liquidity scan before structure:** sort by `(ask - bid)/mid` to flag wide spreads before placing a multi-leg order.
-- **Theoretical edge:** compare `mid` to `theo` per row — large positive `theo - mid` suggests a market mispricing (or stale data — verify with the bid IV / ask IV envelope).
+**Output:** `symbol`, `description`, `close`, `change` (percent), `change_abs`, `currency`, `time` (when TradingView answered, not the last trade)
 
 ---
 
 ### options-expiries
 
-Lists every available expiration for a ticker with DTE and contract counts. Useful before pulling a full chain to know what's available.
+`--ticker` (required), `--exchange` (default `NASDAQ`), `--include-expired` (default off).
 
-```bash
-opencli tradingview options-expiries --ticker SNDK
-opencli tradingview options-expiries --ticker SPY --exchange NYSEARCA -f json
-```
-
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--ticker` | yes | — | Underlying ticker |
-| `--exchange` | no | `NASDAQ` | TradingView exchange code |
-| `-f, --format` | no | `table` | `table\|json\|yaml\|md\|csv` |
-
-**Output columns:** `expiry`, `dte`, `contracts_count`
+**Output:** `expiry`, `dte`, `contracts_count`
 
 ---
 
-### chart-state
+### options-chain
 
-Returns the current symbol/interval/layout of an active chart tab via CDP `Runtime.evaluate`.
-
-```bash
-opencli tradingview chart-state               # picks the first chart tab
-opencli tradingview chart-state --tab abc123  # specific tab id (from `status`)
-opencli tradingview chart-state -f json
-```
-
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--tab` | no | first chart tab | Tab id from `opencli tradingview status` |
-| `-f, --format` | no | `table` | `table\|json\|yaml\|md\|csv` |
-
-**Output columns:** `layout_id`, `symbol`, `interval`, `url`
-
----
-
-### screenshot
-
-Captures a PNG of a chart tab via CDP `Page.captureScreenshot`.
+One row per expiry, strike, and type.
 
 ```bash
-opencli tradingview screenshot --output ~/charts/nvda.png
-opencli tradingview screenshot --tab abc123 --output ./snap.png
+# One expiry, ATM ± 6 strikes, calls and puts
+opencli tradingview options-chain --ticker SNDK --expiry <YYYY-MM-DD>
+
+# Calls only, every strike
+opencli tradingview options-chain --ticker NVDA --expiry <YYYY-MM-DD> --type call --strikes-around-spot 0
 ```
 
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--tab` | no | first chart tab | Tab id from `opencli tradingview status` |
-| `--output` | no | autogenerated | Output path (PNG) |
-| `-f, --format` | no | `table` | `table\|json\|yaml\|md\|csv` |
-
-**Output columns:** `path`, `bytes`
-
----
-
-## Output Formats
-
-All commands support the `-f` / `--format` flag:
-
-| Format | Flag | Description |
+| Flag | Default | Notes |
 |---|---|---|
-| Table | `-f table` (default) | Rich CLI table |
-| JSON | `-f json` | Pretty-printed JSON (2-space indent) |
-| YAML | `-f yaml` | Structured YAML |
-| Markdown | `-f md` | Pipe-delimited markdown tables |
-| CSV | `-f csv` | Comma-separated values |
+| `--ticker` | required | Underlying |
+| `--exchange` | `NASDAQ` | Of the underlying |
+| `--expiry` | all | ISO date from `options-expiries` |
+| `--type` | both | `call` or `put` |
+| `--strikes-around-spot` | `6` | Strikes on each side of spot, per expiry. `0` = every strike |
+| `--include-expired` | off | |
 
----
+**Output:** `expiry`, `dte`, `strike`, `type`, `bid`, `ask`, `mid`, `iv`, `delta`, `gamma`, `theta`, `vega`, `rho`, `theo`, `bid_iv`, `ask_iv`, `symbol` (`OPRA:SNDK270115C2090.0` style)
 
-## Financial Research Workflows
+IVs are decimals (`0.45` = 45%). There is no volume or open interest; use `yfinance-data` for those.
 
-### Quick IV / skew check on a single ticker
+- `mid` is `null` when nothing is quoted (bid and ask both 0; seen on every sampled SPX row on a weekend without a login). `theo` still has a model value, but say it is not a market price.
+- SPX lists `SPX` (AM-settled) and `SPXW` (PM-settled) contracts on the same expiry and strike, so a strike can appear twice with different `iv`. Compare within one root, read from `symbol`.
 
-```bash
-# 1. List expiries, pick the front month
-opencli tradingview options-expiries --ticker NVDA -f json
+#### Analyst workflows
 
-# 2. Pull ATM band for that expiry, both call and put
-opencli tradingview options-chain --ticker NVDA --expiry 2026-05-15 \
-    --strikes-around-spot 6 -f json
-
-# 3. Compare ATM call IV vs ATM put IV → skew direction
-```
-
-### Liquidity check before a multi-leg structure
-
-```bash
-# Pull the legs you plan to trade
-opencli tradingview options-chain --ticker AAPL --expiry 2026-06-19 \
-    --strikes-around-spot 8 -f csv > aapl_chain.csv
-
-# In the CSV: sort by (ask-bid)/mid descending → widest spreads at the top
-# Avoid legs with > 5–10% relative spread on liquid names
-```
-
-### Capture a chart for research notes
-
-```bash
-# 1. Identify what's currently shown
-opencli tradingview chart-state -f json
-
-# 2. Snapshot it
-opencli tradingview screenshot --output ~/research/sndk-2026-05-10.png
-```
-
----
-
-## Error Reference
-
-| Error | Cause | Fix |
-|---|---|---|
-| `Unknown command: tradingview` | Plugin not installed | `opencli plugin install github:himself65/finance-skills/tradingview` |
-| `CDP not reachable on :9222` | App launched without debug port | `opencli tradingview launch` |
-| `No tab matches tradingview.com` | App open but no TradingView page loaded | Open any chart in TradingView, then retry |
-| `Empty chain / totalCount=0` | Subscription tier doesn't cover this symbol's options | Check account tier in the desktop app |
-| `Symbol not found` | Wrong exchange | Pass `--exchange` explicitly |
-| Multiple Electron CDP targets | Other Electron apps on the same port | Set `OPENCLI_CDP_TARGET=tradingview.com` |
-| Rate limited / stale data | Too many requests | Wait a few seconds; the plugin caches `options/scan2` for ~5–10 s per ticker |
-
----
+- **Skew:** pull one expiry with `--strikes-around-spot 0`, take the put with delta nearest −0.25 and the call nearest +0.25, and subtract their `iv`. The call and put at the same strike share one `iv`, so comparing them always gives zero.
+- **Term structure:** compare the ATM `iv` across expiries (`--strikes-around-spot 1`).
+- **Liquidity before a multi-leg structure:** compute `(ask - bid) / mid` per leg; on liquid names avoid legs above roughly 5 to 10%.
+- **`theo` against `mid`:** a large gap more often means a stale or wide quote than a mispricing. Check that `iv` sits between `bid_iv` and `ask_iv`.
 
 ---
 
 ### screener
 
-Generic stock / crypto / forex / futures / bond screener via `scanner.tradingview.com/{market}/scan2`. Same backend powers all of TradingView's screener, movers, and heatmap pages.
-
 ```bash
-# US stocks with RSI(1h) below 30, sorted by volume
-opencli tradingview screener \
-    --market america \
-    --columns "name,close,RSI|60,volume,market_cap_basic,sector.tr" \
-    --filter '[{"left":"RSI|60","operation":"less","right":30}]' \
-    --sort volume:desc \
-    --limit 25 -f json
+# Specific tickers instead of a filter
+opencli tradingview screener --tickers "NASDAQ:AAPL,NASDAQ:MSFT,NYSE:KO" \
+    --columns "name,close,change,market_cap_basic,price_earnings_ttm"
 
-# Top 50 crypto by market cap
-opencli tradingview screener \
-    --market coin \
-    --columns "name,close,change,market_cap_calc,total_volume_calc" \
-    --sort market_cap_calc:desc --limit 50 -f json
-
-# Specific ticker subset (skip filter, supply tickers explicitly)
-opencli tradingview screener \
-    --market america \
-    --tickers "NASDAQ:AAPL,NASDAQ:MSFT,NASDAQ:NVDA" \
-    --columns "name,close,change,market_cap_basic,price_earnings_ttm" -f json
+# Largest crypto coins
+opencli tradingview screener --market coin \
+    --columns "name,close,change,market_cap_calc" --sort market_cap_calc:desc --limit 50
 ```
 
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--market` | no | `america` | Market path segment (see "Market codes" below) |
-| `--columns` | no | `name,close,change,volume,market_cap_basic,sector.tr` | CSV. Append `|TF` for indicator timeframe, e.g. `RSI|60` for 1h RSI |
-| `--filter` | no | — | JSON array of `{left, operation, right}` clauses |
-| `--sort` | no | `volume:desc` | `field:asc` or `field:desc` |
-| `--tickers` | no | — | Comma-separated `EXCH:SYM` list. Bypasses filter when set. |
-| `--label-product` | no | `screener-stock` | Server-side analytics tag (`screener-stock`, `screener-crypto`, ...) |
-| `--limit` | no | `50` | Max rows; clamped to `[1, 500]` |
-| `--offset` | no | `0` | Pagination start |
+| Flag | Default | Notes |
+|---|---|---|
+| `--market` | `america` | See below |
+| `--columns` | `name,close,change,volume,market_cap_basic,sector.tr` | Append `|TF` for a timeframe: minutes (`RSI|60`, `RSI|240`), `1W`, or `1M`. No suffix means daily |
+| `--filter` | — | JSON array of `{left, operation, right}`, combined with AND |
+| `--sort` | `volume:desc` | `field:asc` or `field:desc` |
+| `--tickers` | — | Comma-separated `EXCH:SYM` |
+| `--limit` / `--offset` | `50` / `0` | Limit is clamped to 1–500 |
+| `--label-product` | `screener-stock` | Analytics tag; leave as is |
 
-**Market codes**
+**Markets:** countries such as `america`, `uk`, `germany`, `france`, `japan`, `india`, `china`, `hongkong`, `korea`, `taiwan`, `australia`, `canada`, `brazil`, `israel`, `ksa` (Saudi Arabia); asset classes `crypto` (exchange pairs), `coin` (coins by market cap), `forex`, `futures`, `bond`, `cfd`, `economics2`; and `global`.
 
-- Stocks (per country): `america`, `uk`, `germany`, `france`, `japan`, `india`, `china`, `hongkong`, `korea`, `taiwan`, `singapore`, `australia`, `canada`, `brazil`, `mexico`, `israel`, `saudi`, etc. (~70 codes)
-- Cross-class: `crypto` (CEX pairs), `coin` (crypto coins, different schema), `forex`, `futures`, `bond`, `cfd`, `economics2`, `options`, `global`
+**Operations:** `equal`, `nequal`, `greater`, `egreater`, `less`, `eless`, `in_range` (also takes a list of allowed values), `not_in_range`, `empty`, `nempty`, `match` (substring), `nmatch`, `crosses`, `crosses_above`, `crosses_below`, `above%`, `below%`. `right` can be a number, a list, or another field name (`{"left":"close","operation":"crosses_above","right":"SMA50"}`).
 
-**Filter operations**
+**Common stock fields:**
 
-`equal`, `nequal`, `greater`, `egreater`, `less`, `eless`, `in_range`, `not_in_range`, `empty`, `nempty`, `match` (substring), `nmatch`, `crosses`, `crosses_above`, `crosses_below`, `above%`, `below%`, `in_range%`. For boolean composition use the `filter2: {operator, operands}` field directly via the page-context API (not currently exposed via `--filter`).
+- Price: `close`, `open`, `high`, `low`, `change`, `change_abs`, `gap`, `volume`, `volume_change`, `price_52_week_high`
+- Fundamentals: `market_cap_basic`, `price_earnings_ttm`, `price_book_fq`, `dividend_yield_recent`, `earnings_per_share_basic_ttm`, `eps_surprise_percent_fq`, `revenue_ttm`, `total_debt`, `return_on_equity_fy`
+- Technicals: `RSI`, `MACD.macd`, `MACD.signal`, `BB.upper`, `BB.lower`, `SMA50`, `SMA200`, `ATR`, `ADX`, `Aroon.Up`, `Aroon.Down`, `Mom`, `Stoch.K`, `Stoch.D`
+- TradingView rating: `Recommend.All`, `Recommend.MA`, `Recommend.Other` (−1 to 1)
+- Categories: `type`, `subtype`, `exchange`, `country`, `sector.tr`, `industry.tr`
 
-**Field catalog**
+A wrong field name in `--columns` returns `null` without an error. Look names up in the live catalog, which exists per market:
 
-3,000+ stock fields (1,018 deduplicated). See [TradingView-Screener fields reference](https://shner-elmo.github.io/TradingView-Screener/fields/stocks.html) for the full list. Common ones:
-
-- Price: `close`, `open`, `high`, `low`, `change`, `change_abs`, `gap`, `volume`, `volume_change`
-- Fundamentals: `market_cap_basic`, `price_earnings_ttm`, `price_book_fq`, `dividend_yield_recent`, `earnings_per_share_basic_ttm`, `revenue_ttm`, `total_debt`, `return_on_equity_fy`
-- Technicals: `RSI`, `RSI|<tf>`, `MACD.macd`, `MACD.signal`, `BB.upper`, `BB.lower`, `ATR`, `ADX`, `Aroon.Up`, `Aroon.Down`, `MOM`, `Mom`, `Stoch.K`, `Stoch.D`
-- Recommendation: `Recommend.All`, `Recommend.MA`, `Recommend.Other` (range -1..1)
-- Categorical: `type`, `subtype`, `sector`, `sector.tr` (translated), `industry`, `industry.tr`, `country`, `exchange`
-
-#### Common analyst workflows
-
-- **Oversold scan:** `--filter '[{"left":"RSI|60","operation":"less","right":30}]' --sort volume:desc` → high-volume names with 1h RSI < 30.
-- **Earnings beats:** `--filter '[{"left":"earnings_per_share_basic_ttm","operation":"egreater","right":0},{"left":"eps_surprise_percent_fq","operation":"greater","right":5}]'`.
-- **Sector rotation:** group results by `sector.tr` after pulling top 200 by `change`.
-- **Index constituents:** use `--tickers` with the SP500 / Nasdaq100 list to pull the same row set across multiple metrics in one call.
+```bash
+curl -s https://scanner.tradingview.com/america/metainfo | jq -r '.fields[].n' | grep -i earnings
+```
 
 ---
 
 ### search
 
-Symbol / instrument autocomplete. Backed by `symbol-search.tradingview.com/symbol_search/v3/`. Use this whenever the user's ticker is ambiguous (e.g. "SPY" matches multiple listings) or to discover available exchanges for a name.
-
 ```bash
-opencli tradingview search --query "nvidia" -f json
-opencli tradingview search --query "BTC" --type crypto --exchange BINANCE -f json
+opencli tradingview search --query "nvidia"
 opencli tradingview search --query "9988" --country HK
 ```
 
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--query` | yes | — | Search text; supports `EXCH:SYM` parsing |
-| `--type` | no | all | `stock`, `funds`, `index`, `futures`, `forex`, `crypto`, `bond`, `economic`, `dr`, `cfd`, `option`, `structured` |
-| `--exchange` | no | — | `NASDAQ`, `NYSE`, `NYSEARCA`, `BINANCE`, `OANDA`, ... |
-| `--country` | no | — | ISO-2 (`US`, `GB`, `JP`, `HK`, `DE`, ...) |
-| `--lang` | no | `en` | Description language |
-| `--limit` | no | `20` | Max results |
-| `--offset` | no | `0` | Pagination start |
+| Flag | Default | Notes |
+|---|---|---|
+| `--query` | required | |
+| `--type` | all | `stock`, `funds`, `index`, `futures`, `forex`, `crypto`, `bond`, `economic`, `dr`, `cfd`, `option`, `structured` |
+| `--exchange`, `--country` | — | `NYSE`, `AMEX`, ...; ISO-2 country |
+| `--lang`, `--limit`, `--offset` | `en`, `20`, `0` | |
 
-**Output columns:** `symbol` (full `EXCH:SYM`), `description`, `type`, `exchange`, `country`, `currency`.
+**Output:** `symbol` (`EXCH:SYM`), `description`, `type`, `exchange`, `country`, `currency`
 
 ---
 
 ### news
 
-TradingView's news headlines feed (or full story). Backed by `news-headlines.tradingview.com/v2/`. Two modes:
-
-- **List** (default): paginated headlines, filterable by symbol / category / area / section / provider.
-- **Story** (`--id <story-id>`): one row with the full story body flattened to plain text.
-
 ```bash
-# Global news feed
-opencli tradingview news --limit 25 -f json
-
-# Ticker-specific news
-opencli tradingview news --symbol NASDAQ:AAPL --limit 10 -f json
-
-# Analyst notes only, on Reuters
-opencli tradingview news --section analysis --provider reuters -f json
-
-# Full story by id
-opencli tradingview news --id "tag:reuters.com,2026:newsml_..." -f json
+opencli tradingview news --symbol NASDAQ:AAPL --limit 10
+opencli tradingview news --section recommendation --limit 20
+opencli tradingview news --id "<story id from the list>"
 ```
 
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--id` | no | — | When set, fetch full story instead of list |
-| `--symbol` | no | — | `EXCH:SYM` filter (omit for global feed) |
-| `--category` | no | — | `base`, `stock`, `etf`, `futures`, `forex`, `crypto`, `index`, `bond`, `economic` |
-| `--area` | no | — | `WLD`, `AME`, `EUR`, `ASI`, `OCN`, `AFR` |
-| `--section` | no | — | `press_release`, `financial_statement`, `insider_trading`, `esg`, `corp_activity`, `analysis`, `recommendation`, `prediction`, `markets_today`, `survey` |
-| `--provider` | no | — | Single source (`reuters`, `dow_jones`, `cointelegraph`, ...) |
-| `--lang` | no | `en` | Story language |
-| `--limit` | no | `25` | Max headlines |
+| Flag | Default | Notes |
+|---|---|---|
+| `--id` | — | Fetch one full story instead of the list |
+| `--symbol` | — | `EXCH:SYM` |
+| `--category` | — | `base`, `stock`, `etf`, `futures`, `forex`, `crypto`, `index`, `bond`, `economic` |
+| `--area` | — | `WLD`, `AME`, `EUR`, `ASI`, `OCN`, `AFR` |
+| `--section` | — | `press_release`, `financial_statement`, `insider_trading`, `esg`, `corp_activity`, `recommendation`, `prediction`, `markets_today`, `survey`, `analysis` |
+| `--provider` | — | Hyphenated code: `reuters`, `dow-jones`, `cointelegraph` |
+| `--lang`, `--limit` | `en`, `25` | The feed holds at most about 200 headlines |
 
-**Output columns (list mode):** `id`, `published`, `provider`, `title`, `urgency`, `related_symbols`, `link`.
+**Output (list):** `id`, `published`, `provider`, `title`, `urgency`, `related_symbols`, `link`. **Output (story):** `id`, `published`, `provider`, `title`, `body`, `tags`, `link`.
 
-**Output columns (story mode):** `id`, `published`, `provider`, `title`, `body` (plain-text rendering of the AST), `tags`, `link`.
-
-#### Common analyst workflows
-
-- **Pre-market scan:** `news --section markets_today --area AME --limit 20` for the morning brief.
-- **Earnings call follow-up:** `news --symbol <S> --section press_release` → original release text via `news --id <id>` for AI summarization.
-- **Recommendation tracking:** `news --section recommendation --symbol <S>` for upgrades/downgrades.
+- Check `published` before calling anything news. As of December 2026 `--section analysis` stops in 2024, and `--section markets_today --area AME` returned stories months old while `markets_today` alone was current.
+- `--symbol` with `--section` is often empty. An unknown `--provider` also gives an empty list, not an error. Drop the extra filter and scan the ticker's full list.
 
 ---
 
 ### watchlists
 
-Read-only access to the user's watchlists.
-
 ```bash
-# List all custom watchlists (id, name, count, symbols)
-opencli tradingview watchlists -f json
-
-# Symbols in one watchlist
-opencli tradingview watchlists --id rRwIJoVm -f json
-
-# Colored-flag list (red, orange, yellow, green, blue, purple)
-opencli tradingview watchlists --color red -f json
+opencli tradingview watchlists              # all lists
+opencli tradingview watchlists --id <id>    # one list
+opencli tradingview watchlists --color red  # flag list: red, orange, yellow, green, blue, purple
 ```
 
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--id` | no | — | 8-char watchlist id (mutually exclusive with `--color`) |
-| `--color` | no | — | One of: red, orange, yellow, green, blue, purple |
-
-**Output columns:** `id`, `name`, `symbol_count`, `symbols` (comma-separated for table; array in JSON).
-
-**Note:** This skill does **not** expose write endpoints (`/append/`, `/replace/`). Modifying watchlists must be done through the TradingView UI.
+**Output:** `id`, `name`, `symbol_count`, `symbols` (one comma-separated string). `--id` and `--color` are mutually exclusive.
 
 ---
 
 ### alerts
 
-Read-only access to `pricealerts.tradingview.com`. One command, multiple modes via `--type`.
+| `--type` | Returns |
+|---|---|
+| `list` (default) | All alerts, active and paused |
+| `active` | Armed alerts only |
+| `triggered`, `log` | Alerts that fired (both read the same feed) |
+| `offline` | Alerts that fired while the user was offline |
+
+**Output:** `id`, `name`, `symbol`, `type`, `condition`, `value`, `active`, `status`, `fired_at`
+
+The fired-alert endpoints were replaced by TradingView in 2026 and the new ones are unverified with a logged-in account. If one fails, report the error and offer `--type list`; never turn an error into "nothing fired".
+
+---
+
+### chart-state
+
+`--tab <id>` picks a tab from `status`; the default is the first chart tab.
+
+**Output:** `layout_id`, `symbol`, `interval`, `url`, `tab_id`. Symbol and interval are read from the page and can be empty if TradingView changes its layout; the URL is always correct.
+
+---
+
+### screenshot
 
 ```bash
-opencli tradingview alerts --type list      # all alerts (active + paused)
-opencli tradingview alerts --type active    # currently armed
-opencli tradingview alerts --type triggered # recently fired
-opencli tradingview alerts --type offline   # fired while user was offline
-opencli tradingview alerts --type log       # full historical fire log
+opencli tradingview screenshot --output ~/charts/nvda.png
 ```
 
-| Flag | Required | Default | Notes |
-|---|---|---|---|
-| `--type` | no | `list` | One of: `list`, `active`, `triggered`, `offline`, `log` |
-
-**Output columns:** `id`, `name`, `symbol`, `type`, `condition`, `value`, `active`, `status`, `fired_at`.
-
-**Tier sensitivity:** TradingView caps the number of saved alerts by tier (Free=1, Essential=10, Plus=20, Premium=400, Ultimate=unlimited). The API surface is identical; only the saved set changes.
-
-**Note:** Write endpoints (`/create_alert`, `/edit_alert`, `/remove_alert`, `/restart_alert`) are intentionally NOT exposed.
+`--tab <id>` as above; `--output` defaults to `~/tradingview-<timestamp>.png`. **Output:** `path`, `bytes`, `tab_id`
 
 ---
 
 ## Limitations
 
-- **macOS only** — the `launch` helper relies on `open -a TradingView --args`. Linux / Windows desktop apps are not supported by this plugin.
-- **Logged-in app required** — no auth bypass; data tier matches what the user sees in the app.
-- **Read-only in this skill** — even if the plugin grows write commands later (alerts, watchlists), this skill forbids them.
-- **Single attached app at a time** — if multiple Electron CDP sessions exist, set `OPENCLI_CDP_TARGET`.
-- **Field positions are read from the response** — never hard-code field indices; if the plugin breaks because TradingView changes the wire format, file an issue at the plugin repo.
-
----
-
-## Best Practices
-
-- **Filter aggressively** — full chains are 3,000+ rows. Default to ATM ± 6 strikes per expiry.
-- **Use `-f json`** for programmatic processing and LLM context.
-- **Use `-f csv`** for spreadsheet analysis of chains.
-- **Run `status` before `options-chain`** if you suspect connectivity issues.
-- **Treat CDP endpoints as private** — never log or display debug URLs, target ids, or layout ids.
-- **Spot self-consistency check** — `quote.close` should fall within `[min_strike, max_strike]` of the chain. If not, suspect stale data or wrong exchange.
+- **macOS only.** `launch` relies on `open -a TradingView --args`.
+- **Logged-in app required.** Data and delays match the user's subscription.
+- **Read-only.** Write endpoints for watchlists and alerts are not exposed; changes go through the TradingView UI.

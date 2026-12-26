@@ -6,7 +6,9 @@ Complete reference for the [yc-oss/api](https://github.com/yc-oss/api), an unoff
 
 **Authentication:** None required — all endpoints are public.
 
-**Format:** Static JSON files, updated daily via GitHub Actions.
+**Format:** Static JSON files, updated daily via GitHub Actions. Counts below are from 2026-12-26.
+
+Contents: Company Schema · Endpoints · Research Workflows · Discovering Valid Names · Limitations
 
 ---
 
@@ -25,7 +27,7 @@ Each company object contains:
 | `all_locations` | string | Comma-separated locations |
 | `long_description` | string | Full company description |
 | `one_liner` | string | One-line summary |
-| `team_size` | number | Current team size |
+| `team_size` | number or null | Team size (null for about 2% of companies) |
 | `industry` | string | Primary industry |
 | `subindustry` | string | Sub-industry classification |
 | `launched_at` | number | Unix timestamp of YC launch |
@@ -38,7 +40,7 @@ Each company object contains:
 | `status` | string | Company status ("Active", "Acquired", "Inactive", "Public") |
 | `industries` | string[] | All industry classifications |
 | `regions` | string[] | Geographic regions |
-| `stage` | string | Company stage |
+| `stage` | string | `Early` or `Growth` |
 | `url` | string | YC profile URL (ycombinator.com) |
 | `api` | string | API endpoint URL for this company |
 
@@ -58,13 +60,12 @@ Returns overall statistics: total company count, list of all batches (with count
 
 | Endpoint | Description | Approx. Count |
 |---|---|---|
-| `companies/all.json` | All launched companies | ~5,700 |
-| `companies/top.json` | Top-performing companies | ~91 |
-| `companies/hiring.json` | Currently hiring | ~1,400 |
-| `companies/nonprofit.json` | Non-profit organizations | ~42 |
-| `companies/black-founded.json` | Black-founded companies | varies |
-| `companies/hispanic-latino-founded.json` | Hispanic/Latino-founded | varies |
-| `companies/women-founded.json` | Women-founded companies | varies |
+| `companies/all.json` | All launched companies | 6,425 |
+| `companies/top.json` | Companies YC marks as top | 91 |
+| `companies/hiring.json` | Currently hiring | 1,468 |
+| `companies/nonprofit.json` | Non-profit organizations | 42 |
+
+The founder-diversity files (`black-founded`, `hispanic-latino-founded`, `women-founded`) still exist but are empty (`[]`), because the upstream data no longer carries those flags. Say the data is unavailable; do not report zero companies.
 
 ```bash
 # Top YC companies
@@ -81,8 +82,8 @@ Pattern: `batches/{season}-{year}.json`
 Seasons: `winter`, `spring`, `summer`, `fall`
 
 ```bash
-# Winter 2026 batch
-curl -s https://yc-oss.github.io/api/batches/winter-2026.json | jq length
+# Summer 2026 batch
+curl -s https://yc-oss.github.io/api/batches/summer-2026.json | jq length
 
 # Spring 2026 batch
 curl -s https://yc-oss.github.io/api/batches/spring-2026.json | jq '.[:5] | .[] | {name, one_liner}'
@@ -97,7 +98,7 @@ Historical batches go back to `summer-2005`.
 
 Pattern: `batches/{batch-slug}/{company-slug}.json`
 
-Both long (`winter-2009`) and short (`w09`) batch slugs work. Company slug is the same lowercase-hyphenated form used in the `slug` field.
+Use the long batch slug. Company slug is the same lowercase-hyphenated form used in the `slug` field.
 
 ```bash
 # Airbnb profile
@@ -117,15 +118,15 @@ Use lowercase with hyphens for multi-word names.
 
 | Industry | Endpoint | Approx. Count |
 |---|---|---|
-| B2B | `industries/b2b.json` | ~2,876 |
-| Consumer | `industries/consumer.json` | ~866 |
-| Healthcare | `industries/healthcare.json` | ~656 |
-| Fintech | `industries/fintech.json` | ~607 |
-| Engineering/Product/Design | `industries/engineering-product-and-design.json` | ~585 |
-| Real Estate & Construction | `industries/real-estate-and-construction.json` | ~138 |
-| Government | `industries/government.json` | ~75 |
-| Education | `industries/education.json` | ~240 |
-| Infrastructure | `industries/infrastructure.json` | ~261 |
+| B2B | `industries/b2b.json` | 3,260 |
+| Consumer | `industries/consumer.json` | 893 |
+| Healthcare | `industries/healthcare.json` | 721 |
+| Fintech | `industries/fintech.json` | 673 |
+| Engineering/Product/Design | `industries/engineering-product-and-design.json` | 637 |
+| Real Estate & Construction | `industries/real-estate-and-construction.json` | 166 |
+| Government | `industries/government.json` | 47 |
+| Education | `industries/education.json` | 125 |
+| Infrastructure | `industries/infrastructure.json` | 349 |
 
 ```bash
 # Fintech companies
@@ -145,16 +146,15 @@ Use lowercase with hyphens for multi-word names.
 
 | Tag | Endpoint | Approx. Count |
 |---|---|---|
-| SaaS | `tags/saas.json` | ~1,127 |
-| Artificial Intelligence | `tags/artificial-intelligence.json` | ~908 |
-| AI | `tags/ai.json` | ~772 |
-| Developer Tools | `tags/developer-tools.json` | ~537 |
-| Marketplace | `tags/marketplace.json` | ~347 |
-| Open Source | `tags/open-source.json` | ~179 |
-| Climate | `tags/climate.json` | ~142 |
-| Crypto/Web3 | `tags/crypto-web3.json` | ~119 |
-| Robotics | `tags/robotics.json` | ~78 |
-| Automation | `tags/automation.json` | ~85 |
+| SaaS | `tags/saas.json` | 1,104 |
+| AI | `tags/ai.json` | 1,934 |
+| Developer Tools | `tags/developer-tools.json` | 589 |
+| Marketplace | `tags/marketplace.json` | 309 |
+| Open Source | `tags/open-source.json` | 184 |
+| Climate | `tags/climate.json` | 144 |
+| Crypto/Web3 | `tags/crypto-web3.json` | 93 |
+| Robotics | `tags/robotics.json` | 178 |
+| Automation | `tags/automation.json` | 103 |
 
 ```bash
 # AI-tagged companies
@@ -168,17 +168,17 @@ curl -s https://yc-oss.github.io/api/tags/developer-tools.json | jq '[.[] | sele
 
 ## Research Workflows
 
-### Analyze the latest YC batch
+### Analyze a batch
 
 ```bash
 # Get batch companies
-curl -s https://yc-oss.github.io/api/batches/winter-2026.json | jq length
+curl -s https://yc-oss.github.io/api/batches/summer-2026.json | jq length
 
 # Summarize by industry
-curl -s https://yc-oss.github.io/api/batches/winter-2026.json | jq 'group_by(.industry) | map({industry: .[0].industry, count: length}) | sort_by(-.count)'
+curl -s https://yc-oss.github.io/api/batches/summer-2026.json | jq 'group_by(.industry) | map({industry: .[0].industry, count: length}) | sort_by(-.count)'
 
 # Find hiring companies in the batch
-curl -s https://yc-oss.github.io/api/batches/winter-2026.json | jq '[.[] | select(.isHiring == true)] | .[] | {name, one_liner, website}'
+curl -s https://yc-oss.github.io/api/batches/summer-2026.json | jq '[.[] | select(.isHiring == true)] | .[] | {name, one_liner, website}'
 ```
 
 ### Find fintech/finance startups
@@ -195,10 +195,10 @@ curl -s https://yc-oss.github.io/api/industries/fintech.json | jq '[.[] | select
 
 ```bash
 # Largest hiring companies
-curl -s https://yc-oss.github.io/api/companies/hiring.json | jq 'sort_by(-.team_size) | .[:20] | .[] | {name, team_size, industry, batch}'
+curl -s https://yc-oss.github.io/api/companies/hiring.json | jq 'sort_by(-(.team_size // 0)) | .[:20] | .[] | {name, team_size, industry, batch}'
 
 # Hiring companies in AI
-curl -s https://yc-oss.github.io/api/tags/ai.json | jq '[.[] | select(.isHiring == true)] | sort_by(-.team_size) | .[:15] | .[] | {name, team_size, one_liner}'
+curl -s https://yc-oss.github.io/api/tags/ai.json | jq '[.[] | select(.isHiring == true)] | sort_by(-(.team_size // 0)) | .[:15] | .[] | {name, team_size, one_liner}'
 ```
 
 ### Search for a specific company
@@ -218,18 +218,7 @@ curl -s https://yc-oss.github.io/api/companies/all.json | jq '[.[] | select(.one
 curl -s https://yc-oss.github.io/api/companies/top.json | jq '.[] | {name, one_liner, batch, team_size, status, industry}'
 
 # Top companies by team size
-curl -s https://yc-oss.github.io/api/companies/top.json | jq 'sort_by(-.team_size) | .[:10] | .[] | {name, team_size, batch}'
-```
-
-### Diversity data
-
-```bash
-# Women-founded companies in latest batch
-curl -s https://yc-oss.github.io/api/companies/women-founded.json | jq '[.[] | select(.batch == "Winter 2026")] | .[] | {name, one_liner}'
-
-# Count by diversity category
-curl -s https://yc-oss.github.io/api/companies/black-founded.json | jq length
-curl -s https://yc-oss.github.io/api/companies/women-founded.json | jq length
+curl -s https://yc-oss.github.io/api/companies/top.json | jq 'sort_by(-(.team_size // 0)) | .[:10] | .[] | {name, team_size, batch}'
 ```
 
 ### Export for analysis
@@ -250,28 +239,17 @@ When the user asks for a batch, industry, or tag that you're not sure about, que
 
 ```bash
 # List all batch names
-curl -s https://yc-oss.github.io/api/meta.json | jq '[.batches[] | .name]'
+curl -s https://yc-oss.github.io/api/meta.json | jq '.batches | keys_unsorted'
 
 # List all industry names
-curl -s https://yc-oss.github.io/api/meta.json | jq '[.industries[] | .name]'
+curl -s https://yc-oss.github.io/api/meta.json | jq '.industries | keys'
 
-# List all tag names (333+)
-curl -s https://yc-oss.github.io/api/meta.json | jq '[.tags[] | .name]'
+# List all tag names
+curl -s https://yc-oss.github.io/api/meta.json | jq '.tags | keys'
 
 # Search for a tag name
-curl -s https://yc-oss.github.io/api/meta.json | jq '[.tags[] | select(.name | test("fintech"; "i"))]'
+curl -s https://yc-oss.github.io/api/meta.json | jq '[.tags | keys[] | select(test("fintech"))]'
 ```
-
----
-
-## Error Reference
-
-| Error | Cause | Fix |
-|-------|-------|-----|
-| `404 Not Found` | Invalid endpoint name | Check `meta.json` for valid batch/industry/tag names |
-| Empty array `[]` | No companies match filter | Broaden the jq filter or check spelling |
-| Network error | No internet connection | Check connectivity |
-| Large/slow response | `companies/all.json` is ~5,700 entries | Use specific endpoints (batch, industry, tag) or pipe through `jq '.[:N]'` to limit |
 
 ---
 

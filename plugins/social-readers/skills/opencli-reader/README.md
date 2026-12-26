@@ -4,17 +4,15 @@ Generic read-only **fallback** skill for fetching data from any site opencli sup
 
 ## What it does
 
-Routes the user's request to the right [opencli](https://github.com/jackwener/opencli) adapter by discovering commands at runtime (`opencli list -f json`, `opencli <site> --help`) instead of relying on a stale hand-maintained list. Covers 100+ sites including:
+Routes the user's request to the right [opencli](https://github.com/jackwener/opencli) adapter by looking commands up at runtime (`opencli list`, `opencli <site> --help`) instead of relying on a hand-maintained list. Useful sources include:
 
-- **Market data** — Yahoo Finance, Bloomberg, Reuters, Barchart, Eastmoney, Xueqiu, Sinafinance, TDX, THS
-- **Community / sentiment** — Reddit, HackerNews, Bluesky, Weibo, Jike, Xiaohongshu, Zhihu, 36kr
-- **Long-form / newsletters** — Substack, Medium, generic `web read` fallback
-- **Research** — arXiv, Google Scholar, Baidu Scholar, Wanfang, CNKI, gov-law, gov-policy
-- **Podcasts / video** — Apple Podcasts, Xiaoyuzhou, Spotify, YouTube, Bilibili
-- **Commerce (supply-chain research)** — Amazon, Taobao, JD, 1688, Coupang
-- **AI chats** — ChatGPT, Gemini, DeepSeek, Grok (read-only operations)
+- **Market data** — Bloomberg headlines, Reuters, Barchart, Eastmoney, Xueqiu, Sinafinance, THS, TDX
+- **Crypto** — CoinGecko, Binance, DefiLlama
+- **Community / sentiment** — Reddit, HackerNews, Bluesky, Weibo, Xiaohongshu, Zhihu
+- **Long-form / research** — Substack, Medium, arXiv, OpenAlex, Google Scholar, generic `web read`
+- **Podcasts / video** — Apple Podcasts, YouTube, Bilibili
 
-**This skill is read-only.** Write commands (`post`, `like`, `comment`, `send`, `subscribe`, `save`, `upvote`, `follow`, `delete`, `reply-dm`, `create-draft`, etc.) are never invoked.
+**This skill is read-only.** It runs only commands that opencli marks `read`.
 
 ## When to use vs. a specialized skill
 
@@ -58,14 +56,11 @@ See the [main README](../../../../README.md) for more installation options.
 
 ## Prerequisites
 
-- Node.js >= 20 (for `npm install -g @jackwener/opencli`)
-- For browser-backed adapters (`COOKIE` / `HEADER` / `INTERCEPT` / `UI` strategies):
-  - Chrome with the [Browser Bridge extension](https://github.com/jackwener/opencli/releases) loaded unpacked (Developer mode in `chrome://extensions`)
-  - Logged into the target site in Chrome
+- Node.js >= 20.18.1 and opencli 2.x (`npm install -g @jackwener/opencli`)
+- For commands whose help says `Browser: yes`: Chrome with the [OpenCLI Browser Bridge extension](https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk), logged into the target site
 
-`PUBLIC` and `LOCAL` adapters work without Chrome.
+Other commands work without Chrome.
 
 ## Reference files
 
-- `references/discovery.md` — How to navigate `opencli list`, `<site> --help`, and the registry JSON schema; how to distinguish read vs write commands
-- `references/finance-sources.md` — Curated notes on finance-relevant adapters (Yahoo Finance, Bloomberg, Eastmoney, Xueqiu, Barchart, Reuters, Reddit, HackerNews, Substack, arXiv, etc.) with the canonical read vs write split
+- `references/finance-sources.md` — Finance adapters worth knowing, symbol formats, and fields that mislead

@@ -55,7 +55,7 @@ cli({
     { name: 'limit', type: 'int', default: DEFAULT_LIMIT, help: `Max rows (clamped 1..500, default ${DEFAULT_LIMIT})` },
     { name: 'offset', type: 'int', default: 0, help: 'Pagination offset' },
   ],
-  columns: ['symbol', 'name', 'close', 'change', 'volume', 'market_cap_basic', 'sector.tr'],
+  // No static `columns`: table/csv/md print only those, which hid every custom --columns field.
   func: async (args) => {
     const market = String(args.market).toLowerCase().trim();
     const columns = String(args.columns).split(',').map((c) => c.trim()).filter(Boolean);

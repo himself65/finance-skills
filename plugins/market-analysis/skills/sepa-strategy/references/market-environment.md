@@ -14,7 +14,7 @@ The market environment is the master switch for all SEPA activity. Even the best
 
 **SEPA parameters:**
 - Risk per trade: 1-2% of account
-- Position size: S-tier setups get 10-15%, A-tier get 5-10%
+- Position size cap: 10-15% of the account for top-grade setups, 5-10% for the rest
 - Maximum concurrent positions: 6-8
 - Strategy: Aggressive offense — actively seek and enter quality setups
 
@@ -50,8 +50,6 @@ The market environment is the master switch for all SEPA activity. Even the best
 ## Key Principle
 
 **Holding cash during a bear market IS a profitable strategy.** While others lose 30-50% trying to "find the bottom," cash preservation means you have full ammunition when the bull market returns.
-
-Minervini's rule: "Wait for the market to offer opportunity, then strike with full force."
 
 ## Quick Environment Check
 

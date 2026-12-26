@@ -1,12 +1,14 @@
 # SVG Setup and Diagram Patterns
 
-Extracted from Claude's actual `visualize:read_me` guidelines.
+Checked against the host's `read_me` (`diagram` module) on 2026-12-26. When `read_me` is available, its text wins over this file.
+
+Contents: SVG setup · Diagram types (flowchart, structural, illustrative, routing) · Art and illustration
 
 ---
 
 ## SVG Setup
 
-**ViewBox**: `<svg width="100%" viewBox="0 0 680 H">` — 680px wide, flexible height. Set H to fit content tightly (last element's bottom edge + 40px padding). Safe area: x=40 to x=640, y=40 to y=(H-40). Background transparent.
+**ViewBox**: `<svg width="100%" viewBox="0 0 680 H" role="img"><title>…</title><desc>…</desc>` — 680px wide, flexible height. Set H to fit content tightly (last element's bottom edge + 40px padding). Safe area: x=40 to x=640, y=40 to y=(H-40). Background transparent.
 
 **The 680 in viewBox is load-bearing — do not change it.** It matches the widget container width so SVG coordinate units render 1:1 with CSS pixels. If your diagram content is naturally narrow, keep viewBox width at 680 and center the content — do not shrink the viewBox.
 
@@ -36,12 +38,12 @@ SVG `<text>` never auto-wraps. Every line break needs an explicit `<tspan x="...
 
 ### Pre-built Classes
 
-Already loaded in SVG widget context:
+Already loaded by the host; `assets/standalone.html` defines them for standalone pages:
 
 - `class="t"` = sans 14px primary text
 - `class="ts"` = sans 12px secondary text
 - `class="th"` = sans 14px medium (500) heading text
-- `class="box"` = neutral rect (bg-secondary fill, border stroke)
+- `class="box"` = neutral rect (`--surface-1` fill, `--border-strong` stroke)
 - `class="node"` = clickable group with hover effect (cursor pointer, slight dim on hover)
 - `class="arr"` = arrow line (1.5px, open chevron head)
 - `class="leader"` = dashed leader line (tertiary stroke, 0.5px, dashed)
@@ -50,7 +52,9 @@ Already loaded in SVG widget context:
 
 **`c-{ramp}` nesting**: These classes use direct-child selectors. Nest a `<g>` inside a `<g class="c-blue">` and inner shapes become grandchildren — they lose the fill and render BLACK. Put `c-*` on the innermost group holding the shapes, or on the shapes directly.
 
-### Arrow Marker (always include)
+### Arrow Marker
+
+The host and `assets/standalone.html` both provide `#arrow`, so do not add a `<marker>` there. Define it only in an SVG saved as its own file:
 
 ```svg
 <defs>
@@ -130,28 +134,23 @@ For concepts where physical or logical containment matters.
 
 **Example** (horizontal layout with two inner regions):
 ```svg
-<defs>
-  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-  </marker>
-</defs>
 <g class="c-green">
-  <rect x="120" y="30" width="560" height="260" rx="20" stroke-width="0.5"/>
-  <text class="th" x="400" y="62" text-anchor="middle">Library branch</text>
-  <text class="ts" x="400" y="80" text-anchor="middle">Main floor</text>
+  <rect x="80" y="40" width="560" height="250" rx="20" stroke-width="0.5"/>
+  <text class="th" x="110" y="66">Library branch</text>
+  <text class="ts" x="110" y="84">Main floor</text>
 </g>
 <g class="c-teal">
-  <rect x="150" y="100" width="220" height="160" rx="12" stroke-width="0.5"/>
-  <text class="th" x="260" y="130" text-anchor="middle">Circulation desk</text>
-  <text class="ts" x="260" y="148" text-anchor="middle">Checkouts, returns</text>
+  <rect x="110" y="100" width="210" height="160" rx="12" stroke-width="0.5"/>
+  <text class="th" x="215" y="130" text-anchor="middle">Circulation desk</text>
+  <text class="ts" x="215" y="148" text-anchor="middle">Checkouts, returns</text>
 </g>
 <g class="c-amber">
-  <rect x="450" y="100" width="210" height="160" rx="12" stroke-width="0.5"/>
-  <text class="th" x="555" y="130" text-anchor="middle">Reading room</text>
-  <text class="ts" x="555" y="148" text-anchor="middle">Seating, reference</text>
+  <rect x="400" y="100" width="210" height="160" rx="12" stroke-width="0.5"/>
+  <text class="th" x="505" y="130" text-anchor="middle">Reading room</text>
+  <text class="ts" x="505" y="148" text-anchor="middle">Seating, reference</text>
 </g>
-<text class="ts" x="410" y="175" text-anchor="middle">Books</text>
-<line x1="370" y1="185" x2="448" y2="185" class="arr" marker-end="url(#arrow)"/>
+<text class="ts" x="360" y="175" text-anchor="middle">Books</text>
+<line x1="320" y1="185" x2="398" y2="185" class="arr" marker-end="url(#arrow)"/>
 ```
 
 **Color in structural diagrams**: Nested regions need distinct ramps. Same class on parent and child gives identical fills and flattens the hierarchy. Pick a related ramp for inner structures and a contrasting ramp for functionally different regions.
@@ -206,7 +205,7 @@ The illustrative route is the default for "how does X work" — don't default to
 For "draw me a sunset" / "create a geometric pattern":
 
 - Fill the canvas — art should feel rich, not sparse
-- Bold colors: mix `--color-text-*` categories for variety
+- Bold colors, hardcoded: a scene should not invert in dark mode, so don't mix in `c-*` classes
 - Art is the one place custom `<style>` color blocks are fine — freestyle colors
 - Layer overlapping opaque shapes for depth
 - Organic forms with `<path>` curves, `<ellipse>`, `<circle>`

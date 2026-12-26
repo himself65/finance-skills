@@ -17,7 +17,7 @@ This skill renders a fully interactive HTML widget showing:
 |---|---|
 | Butterfly | Buy K1, Sell 2×K2, Buy K3 |
 | Vertical spread | Buy K1, Sell K2 (same expiry) |
-| Calendar spread | Buy far-expiry K, Sell near-expiry K |
+| Calendar / diagonal | Buy far expiry, sell near expiry (same / different strike) |
 | Iron condor | Sell K2/K3, Buy K1/K4 wings |
 | Straddle | Buy Call K + Buy Put K |
 | Strangle | Buy OTM Call + Buy OTM Put |
@@ -25,7 +25,7 @@ This skill renders a fully interactive HTML widget showing:
 | Naked put | Sell Put K |
 | Ratio spread | Buy 1×K1, Sell N×K2 |
 
-For unlisted strategies, the skill uses `custom` mode — decomposing into individual legs and summing their P&Ls.
+Any other structure works too: the widget sums an arbitrary list of legs.
 
 ## Triggers
 
@@ -36,7 +36,7 @@ For unlisted strategies, the skill uses `custom` mode — decomposing into indiv
 
 ## Platform
 
-Works on **Claude.ai** (via the built-in `show_widget` tool) or with the [generative-ui](../../../ui-tools/skills/generative-ui/) skill on Claude Code.
+Works on **Claude.ai** and the Claude desktop app (via the built-in `show_widget` tool). Claude Code CLI, Codex, and other hosts save the same widget as a standalone HTML file. No other skill is required.
 
 ## Setup
 
@@ -52,5 +52,5 @@ See the [main README](../../../../README.md) for more installation options.
 
 ## Reference files
 
-- `references/strategies.md` — Detailed payoff formulas and edge cases for each strategy type
-- `references/bs_code.md` — Copy-paste ready Black-Scholes JS implementation with normCDF
+- `assets/payoff-widget.html` — Complete widget: Black-Scholes engine, stats, sliders, Chart.js chart (one engine prices any list of legs)
+- `references/strategies.md` — Leg table for each strategy, sign conventions, max profit/loss checks, edge cases

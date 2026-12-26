@@ -36,7 +36,7 @@ cli({
     const payload = await scannerFetch('options/scan2', buildChainBody(exchange, ticker));
     let rows = decodeScannerRows(payload).map((r) => normalizeChainRow(r));
     if (rows.length === 0) {
-      throw new Error(`No options for ${exchange}:${ticker} — check tier or exchange.`);
+      throw new Error(`No options for ${exchange}:${ticker} — usually the wrong --exchange (find it with: opencli tradingview search --query ${ticker}).`);
     }
     if (!includeExpired) rows = rows.filter((r) => r.dte >= 0);
     return summarizeExpiries(rows);

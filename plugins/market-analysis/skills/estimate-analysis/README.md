@@ -7,7 +7,7 @@ Deep-dive into analyst estimates and revision trends for any stock using Yahoo F
 - Shows EPS and revenue estimate distributions across all periods (current/next quarter, current/next year)
 - Tracks estimate revision trends over 7, 30, 60, and 90-day windows
 - Counts upward vs downward revisions to measure revision breadth
-- Compares growth estimates against industry, sector, and S&P 500 benchmarks
+- Compares growth estimates against the S&P 500 and named peers
 - Assesses historical estimate accuracy with beat/miss patterns
 
 ## Triggers
@@ -16,12 +16,12 @@ Deep-dive into analyst estimates and revision trends for any stock using Yahoo F
 
 ## Prerequisites
 
-- Python 3.8+
+- Python 3.10+
 - `yfinance` (auto-installed if missing)
 
 ## Platform
 
-All platforms (Claude Code, Claude.ai, other agents)
+Agents that can run Python with network access to Yahoo Finance (Claude Code, Codex, and similar). Sandboxes that block outbound requests, including Claude.ai by default, cannot fetch the data.
 
 ## Setup
 

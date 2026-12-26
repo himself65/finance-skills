@@ -37,6 +37,8 @@ import subprocess, sys
 subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "yfinance", "pandas", "numpy"])
 ```
 
+If pip refuses with `externally-managed-environment` (Homebrew and most Linux system Pythons), create a virtual environment with `python3 -m venv`, install there, and run the scripts with its Python.
+
 If all dependencies are already installed, skip the install step and proceed directly.
 
 ---
@@ -74,12 +76,12 @@ If ambiguous, default to **Sub-Skill A** (Co-movement Discovery) for single tick
 
 ### A1: Build the peer universe
 
-You need 15-30 candidates. **Do not use hardcoded ticker lists** — build the universe dynamically at runtime. See `references/sector_universes.md` for the full implementation. The approach:
+You need roughly 15-40 candidates. Build the universe at runtime rather than from memory, because listings change. Read `references/sector_universes.md` for the code. The approach:
 
-1. **Screen same-industry stocks** using `yf.screen()` + `yf.EquityQuery` to find stocks in the same industry as the target
-2. **Broaden to sector** if the industry screen returns fewer than 10 peers
-3. **Add thematic/adjacent industries** — read the target's `longBusinessSummary` and screen 1-2 related industries (e.g., a semiconductor company → also screen semiconductor equipment)
-4. **Combine, deduplicate, remove target ticker**
+1. **Screen the target's industry** with `yf.screen()` + `yf.EquityQuery`
+2. **Broaden to the sector** if that returns fewer than 10 peers
+3. **Add adjacent industries** — read the target's `longBusinessSummary` and add 1-2 related industries, plus suppliers and customers you know of. Yahoo's industries split obvious pairs, so this step matters most for supply-chain questions
+4. **Combine, deduplicate, remove the target**
 
 ### A2: Compute correlations
 
@@ -88,35 +90,41 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 
-def discover_comovement(target_ticker, peer_tickers, period="1y"):
-    all_tickers = [target_ticker] + [t for t in peer_tickers if t != target_ticker]
-    data = yf.download(all_tickers, period=period, auto_adjust=True, progress=False)
+def log_returns(tickers, period="1y", min_obs=60):
+    """Daily log returns, plus the tickers dropped for short history."""
+    tickers = list(dict.fromkeys(tickers))
+    closes = yf.download(tickers, period=period, auto_adjust=True, progress=False)["Close"]
+    counts = closes.count()
+    dropped = {t: int(counts.get(t, 0)) for t in tickers if counts.get(t, 0) < min_obs + 1}
+    closes = closes.drop(columns=[t for t in dropped if t in closes])
+    # No dropna() across columns: one recent IPO would shorten every other pair's history.
+    return np.log(closes / closes.shift(1)).iloc[1:], dropped
 
-    # Extract close prices — yf.download returns MultiIndex (Price, Ticker) columns
-    closes = data["Close"].dropna(axis=1, thresh=max(60, len(data) // 2))
-
-    # Log returns
-    returns = np.log(closes / closes.shift(1)).dropna()
-    corr_series = returns.corr()[target_ticker].drop(target_ticker, errors="ignore")
-
-    # Rank by absolute correlation
-    ranked = corr_series.abs().sort_values(ascending=False)
-
-    result = pd.DataFrame({
-        "Ticker": ranked.index,
-        "Correlation": [round(corr_series[t], 4) for t in ranked.index],
-    })
-    return result, returns
+def discover_comovement(target, peers, period="1y"):
+    returns, dropped = log_returns([target] + list(peers), period)
+    others = returns.drop(columns=target)
+    down = returns[target] < -returns[target].std()   # target's bad days
+    table = pd.DataFrame({
+        "correlation": others.corrwith(returns[target]),
+        "obs": others.notna().mul(returns[target].notna(), axis=0).sum(),
+        "avg_move_on_target_down_days_pct": others[down].mean() * 100,
+        "pct_of_down_days_also_down": (others[down] < 0).sum() / others[down].count() * 100,
+    }).round(3)
+    return table.sort_values("correlation", ascending=False), dropped, int(down.sum())
 ```
+
+The last two columns answer "what else drops when it drops" directly; use them, with the number of down days, for that question.
 
 ### A3: Present results
 
-Show a ranked table with company names and sectors (fetch via `yf.Ticker(t).info.get("shortName")`). Values below are illustrative:
+Show a ranked table with company names (the screener results already include `shortName`). Values below are illustrative:
 
 | Rank | Ticker | Company | Correlation | Why linked |
 |---|---|---|---|---|
 | 1 | AMD | Advanced Micro Devices | 0.82 | Same industry — GPU/CPU |
 | 2 | AVGO | Broadcom | 0.78 | AI infrastructure peer |
+
+Leave out other share classes of the target and of peers already listed (GOOG/GOOGL correlate near 1 by construction).
 
 Include:
 - Top 10 positively correlated stocks
@@ -131,42 +139,29 @@ Include:
 
 ### B1: Download and compute
 
+Uses `log_returns` from A2.
+
 ```python
-import yfinance as yf
-import pandas as pd
-import numpy as np
+def return_correlation(a, b, period="1y"):
+    """beta is b's move per unit move of a: pass the driver or benchmark as a."""
+    r, dropped = log_returns([a, b], period)
+    if dropped:
+        return {"error": f"too little history: {dropped}"}
+    r = r[[a, b]].dropna()
+    corr, beta = r[a].corr(r[b]), r[a].cov(r[b]) / r[a].var()
+    weekly = r.groupby(pd.Grouper(freq="W-FRI")).sum()
+    roll = r[a].rolling(60).corr(r[b]).dropna()
 
-def return_correlation(ticker_a, ticker_b, period="1y"):
-    data = yf.download([ticker_a, ticker_b], period=period, auto_adjust=True, progress=False)
-    closes = data["Close"][[ticker_a, ticker_b]].dropna()
-
-    returns = np.log(closes / closes.shift(1)).dropna()
-    corr = returns[ticker_a].corr(returns[ticker_b])
-
-    # Beta: how much does B move per unit move of A
-    cov_matrix = returns.cov()
-    beta = cov_matrix.loc[ticker_b, ticker_a] / cov_matrix.loc[ticker_a, ticker_a]
-
-    # R-squared
-    r_squared = corr ** 2
-
-    # Rolling 60-day correlation for stability
-    rolling_corr = returns[ticker_a].rolling(60).corr(returns[ticker_b])
-
-    # Spread (log price ratio) for mean-reversion
-    spread = np.log(closes[ticker_a] / closes[ticker_b])
-    spread_z = (spread - spread.mean()) / spread.std()
-
+    ratio = r[a].cumsum() - r[b].cumsum()             # log price ratio, up to a constant
+    lag, chg = ratio.shift(1).iloc[1:], ratio.diff().iloc[1:]
+    phi = lag.cov(chg) / lag.var()                    # < 0 means it tends to revert
     return {
-        "correlation": round(corr, 4),
-        "beta": round(beta, 4),
-        "r_squared": round(r_squared, 4),
-        "rolling_corr_mean": round(rolling_corr.mean(), 4),
-        "rolling_corr_std": round(rolling_corr.std(), 4),
-        "rolling_corr_min": round(rolling_corr.min(), 4),
-        "rolling_corr_max": round(rolling_corr.max(), 4),
-        "spread_z_current": round(spread_z.iloc[-1], 4),
-        "observations": len(returns),
+        "correlation": round(corr, 4), "r_squared": round(corr**2, 4), "beta_b_on_a": round(beta, 4),
+        "weekly_correlation": round(weekly[a].corr(weekly[b]), 4),
+        "rolling60": {k: round(getattr(roll, k)(), 4) for k in ("mean", "std", "min", "max")},
+        "ratio_z": round((ratio.iloc[-1] - ratio.mean()) / ratio.std(), 2),
+        "ratio_half_life_days": round(-np.log(2) / np.log1p(phi), 1) if -1 < phi < 0 else None,
+        "observations": len(r),
     }
 ```
 
@@ -182,7 +177,9 @@ Show a summary card (illustrative values):
 | Rolling Corr (60d avg) | 0.80 |
 | Rolling Corr Range | [0.55, 0.94] |
 | Rolling Corr Std Dev | 0.08 |
-| Spread Z-Score (current) | +1.2 |
+| Weekly Correlation | 0.84 |
+| Price-ratio Z-Score (current) | +1.2 |
+| Price-ratio Half-Life (days) | 25 |
 | Observations | 250 |
 
 Interpretation guide:
@@ -190,7 +187,8 @@ Interpretation guide:
 - **Correlation 0.50–0.80**: Moderate — shared sector drivers but independent factors too
 - **Correlation < 0.50**: Weak — limited co-movement despite possible sector overlap
 - **High rolling std**: Unstable relationship — correlation varies significantly over time
-- **Spread Z > |2|**: Unusual divergence from historical relationship
+- **Price-ratio |Z| > 2**: The log price ratio is far from its average over the period. That suggests reversion only if the ratio actually reverts: high return correlation does not imply it, and two correlated stocks can drift apart for good. A half-life that is `None` or a large part of the lookback means trending, so do not present the pair as a mean-reversion candidate. A short half-life is a hint, not a test; for a real pairs study run a cointegration test on a longer window
+- **Different trading hours** (a Tokyo or Seoul listing against a US one, or crypto against stocks): daily correlation is understated because the closes are hours apart. Lead with the weekly figure
 
 ---
 
@@ -200,43 +198,32 @@ Interpretation guide:
 
 ### C1: Build the correlation matrix
 
+Uses `log_returns` from A2 and needs `scipy`.
+
 ```python
-import yfinance as yf
-import pandas as pd
-import numpy as np
+from scipy.cluster.hierarchy import linkage, leaves_list, fcluster
+from scipy.spatial.distance import squareform
 
-def sector_clustering(tickers, period="1y"):
-    data = yf.download(tickers, period=period, auto_adjust=True, progress=False)
-
-    # yf.download returns MultiIndex (Price, Ticker) columns
-    closes = data["Close"].dropna(axis=1, thresh=max(60, len(data) // 2))
-    returns = np.log(closes / closes.shift(1)).dropna()
-    corr_matrix = returns.corr()
-
-    # Hierarchical clustering order
-    from scipy.cluster.hierarchy import linkage, leaves_list
-    from scipy.spatial.distance import squareform
-
-    dist_matrix = 1 - corr_matrix.abs()
-    np.fill_diagonal(dist_matrix.values, 0)
-    condensed = squareform(dist_matrix)
-    linkage_matrix = linkage(condensed, method="ward")
-    order = leaves_list(linkage_matrix)
-    ordered_tickers = [corr_matrix.columns[i] for i in order]
-
-    # Reorder matrix
-    clustered = corr_matrix.loc[ordered_tickers, ordered_tickers]
-
-    return clustered, returns
+def sector_clustering(tickers, period="1y", min_corr=0.5):
+    returns, dropped = log_returns(tickers, period)
+    corr = returns.corr(min_periods=60)
+    dist = (1 - corr).to_numpy(copy=True)             # copy: pandas 3 arrays are read-only
+    dist = np.nan_to_num((dist + dist.T) / 2, nan=1.0)
+    np.fill_diagonal(dist, 0)
+    tree = linkage(squareform(dist), method="average")  # ward would need Euclidean distances
+    order = [corr.columns[i] for i in leaves_list(tree)]
+    labels = fcluster(tree, t=1 - min_corr, criterion="distance")
+    clusters = pd.Series(labels, index=corr.columns).groupby(labels).groups
+    return corr.loc[order, order], [list(v) for v in clusters.values()], dropped
 ```
 
-Note: if `scipy` is not available, fall back to sorting by average correlation instead of hierarchical clustering.
+`min_corr` is the average correlation at which groups stop merging; raise it when everything lands in one cluster (common within a sector). Without `scipy`, sort by average correlation instead.
 
 ### C2: Present results
 
 1. **Full correlation matrix** — formatted as a table. For more than 8 tickers, show as a heatmap description or highlight only the strongest/weakest pairs.
 
-2. **Identified clusters** — group tickers that have high intra-group correlation:
+2. **Identified clusters** — from the function's cluster list, with average intra-cluster correlation (illustrative):
    - Cluster 1: [NVDA, AMD, AVGO] — avg intra-correlation 0.82
    - Cluster 2: [AAPL, MSFT] — avg intra-correlation 0.75
 
@@ -254,58 +241,47 @@ Note: if `scipy` is not available, fall back to sorting by average correlation i
 
 ### D1: Rolling correlation
 
+Use a `2y` lookback here. Uses `log_returns` from A2.
+
 ```python
-import yfinance as yf
-import pandas as pd
-import numpy as np
-
-def realized_correlation(ticker_a, ticker_b, period="2y", windows=[20, 60, 120]):
-    data = yf.download([ticker_a, ticker_b], period=period, auto_adjust=True, progress=False)
-    closes = data["Close"][[ticker_a, ticker_b]].dropna()
-
-    returns = np.log(closes / closes.shift(1)).dropna()
-
-    rolling = {}
-    for w in windows:
-        rolling[f"{w}d"] = returns[ticker_a].rolling(w).corr(returns[ticker_b])
-
-    return rolling, returns
+def realized_correlation(a, b, period="2y", windows=(20, 60, 120)):
+    r, _ = log_returns([a, b], period)
+    r = r[[a, b]].dropna()
+    roll = pd.DataFrame({f"{w}d": r[a].rolling(w).corr(r[b]) for w in windows})
+    summary = roll.agg(["mean", "min", "max", "std"]).T
+    summary.insert(0, "current", roll.iloc[-1])
+    return summary.round(3), r
 ```
 
 ### D2: Regime-conditional correlation
 
 ```python
-def regime_correlation(returns, ticker_a, ticker_b, condition_ticker=None):
-    """Compare correlation across up/down/volatile regimes."""
-    if condition_ticker is None:
-        condition_ticker = ticker_a
-
-    ret = returns[condition_ticker]
-
+def regime_correlation(r, a, b):
+    """Correlation of a and b on subsets of days chosen by a's return."""
+    x = r[a]
     regimes = {
-        "All Days": pd.Series(True, index=returns.index),
-        "Up Days (target > 0)": ret > 0,
-        "Down Days (target < 0)": ret < 0,
-        "High Vol (top 25%)": ret.abs() > ret.abs().quantile(0.75),
-        "Low Vol (bottom 25%)": ret.abs() < ret.abs().quantile(0.25),
-        "Large Drawdown (< -2%)": ret < -0.02,
+        "All days": x.notna(), "Up days": x > 0, "Down days": x < 0,
+        "Large moves (top 25%)": x.abs() > x.abs().quantile(0.75),
+        "Small moves (bottom 25%)": x.abs() < x.abs().quantile(0.25),
+        "Drops beyond 1 sd": x < -x.std(),
     }
-
-    results = {}
+    rows = {}
     for name, mask in regimes.items():
-        subset = returns[mask]
-        if len(subset) >= 20:
-            results[name] = {
-                "correlation": round(subset[ticker_a].corr(subset[ticker_b]), 4),
-                "days": int(mask.sum()),
-            }
-
-    return results
+        s = r[mask]
+        if len(s) < 20:
+            continue
+        c = s[a].corr(s[b])
+        k = s[a].var() / x.var()
+        rows[name] = {"raw": c, "adjusted": c / np.sqrt(c**2 + (1 - c**2) * k), "days": len(s),
+                      f"avg_{b}_move_pct": s[b].mean() * 100, f"pct_{b}_down": (s[b] < 0).mean() * 100}
+    return pd.DataFrame(rows).T.round(3)
 ```
+
+Compare regimes on the `adjusted` column. Picking days by the size of `a`'s move changes the raw correlation even when nothing real changed: with a constant true correlation of 0.70, simulated raw values are 0.51 on down days, 0.86 on large moves, and 0.18 on small ones. The adjustment (Forbes and Rigobon, 2002) brings all of them back to 0.70. The correction is exact only for a linear relationship with constant residual variance, so treat small differences as noise.
 
 ### D3: Present results
 
-1. **Rolling correlation summary table** (illustrative values here and in the regime table):
+1. **Rolling correlation summary table** (illustrative values):
 
 | Window | Current | Mean | Min | Max | Std |
 |---|---|---|---|---|---|
@@ -313,17 +289,9 @@ def regime_correlation(returns, ticker_a, ticker_b, condition_ticker=None):
 | 60-day | 0.82 | 0.78 | 0.55 | 0.92 | 0.08 |
 | 120-day | 0.80 | 0.79 | 0.68 | 0.88 | 0.05 |
 
-2. **Regime correlation table**:
+2. **Regime correlation table** — raw, adjusted, days, and the other stock's average move and down frequency for each regime.
 
-| Regime | Correlation | Days |
-|---|---|---|
-| All Days | 0.82 | 250 |
-| Up Days | 0.75 | 132 |
-| Down Days | 0.87 | 118 |
-| High Vol (top 25%) | 0.90 | 63 |
-| Large Drawdown (< -2%) | 0.93 | 28 |
-
-3. **Key insight**: Highlight whether correlation **increases during sell-offs** (very common — "correlations go to 1 in a crisis"). This is critical for risk management.
+3. **Key insight**: Say whether the *adjusted* correlation is higher on down days or large drops than on all days. If only the raw figure rises, there is no evidence that the link tightens in sell-offs.
 
 4. **Trend**: Is correlation trending higher or lower recently vs. its historical average?
 
@@ -337,22 +305,13 @@ After running the appropriate sub-skill, present results clearly:
 
 - The **lookback period** and **data interval** used
 - The **number of observations** (trading days)
-- Any tickers **dropped due to insufficient data**
+- Any tickers **dropped due to insufficient data**, and any with a shorter history than the rest
 
 ### Always caveat
 
 - **Correlation is not causation** — co-movement does not imply a causal link
 - **Past correlation does not guarantee future correlation** — regimes shift
 - **Short lookback windows** produce noisy estimates; longer windows smooth but may miss regime changes
-
-### Practical applications (mention when relevant)
-
-- **Sympathy plays**: Stocks likely to follow a peer's earnings/news move
-- **Pair trading**: High-correlation pairs where the spread has diverged from its mean
-- **Portfolio diversification**: Finding low-correlation assets to reduce risk
-- **Hedging**: Identifying inversely correlated instruments
-- **Sector rotation**: Understanding which sectors move together
-- **Risk management**: Correlation spikes during stress — diversification may fail when needed most
 
 Present the data and let the user draw conclusions; don't recommend specific trades.
 
@@ -361,5 +320,3 @@ Present the data and let the user draw conclusions; don't recommend specific tra
 ## Reference Files
 
 - `references/sector_universes.md` — Dynamic peer universe construction using yfinance Screener API
-
-Read the reference file when you need to build a peer universe for a given ticker.

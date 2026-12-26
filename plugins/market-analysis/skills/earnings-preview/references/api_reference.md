@@ -1,191 +1,29 @@
-# Earnings Preview — yfinance API Reference
+# Earnings Preview: yfinance Reference
 
-Detailed reference for the yfinance methods used by the earnings-preview skill.
+Shapes and traps for the data the skill fetches, checked against yfinance 1.9.0 (December 2026).
 
----
+| Source | Shape | Watch for |
+|---|---|---|
+| `calendar` | dict: `Earnings Date` (list of dates), `Is Earnings Date Estimate`, `Ex-Dividend Date`, `Dividend Date`, `Earnings High/Low/Average`, `Revenue High/Low/Average` | Two dates mean a window. The estimate flag needs yfinance 1.9.0 or later. Empty for funds. |
+| `get_earnings_dates()` | DataFrame indexed by announcement timestamp (US Eastern), newest first: `EPS Estimate`, `Reported EPS`, `Surprise(%)` | `Surprise(%)` is in percent. Returns `None` for funds. |
+| `earnings_estimate` | index `0q`, `+1q`, `0y`, `+1y`; columns `avg`, `low`, `high`, `yearAgoEps`, `numberOfAnalysts`, `growth`, `currency`, `methodology` | `0q` is the quarter not yet reported. `growth` is a decimal. |
+| `revenue_estimate` | same index; `avg`, `low`, `high`, `numberOfAnalysts`, `yearAgoRevenue`, `growth`, `currency` | Raw units. For an ADR the currency can differ from the EPS currency (TSM: revenue in TWD, EPS in USD). |
+| `earnings_history` | index = fiscal quarter end, oldest first; `epsActual`, `epsEstimate`, `epsDifference`, `surprisePercent`, `methodology` | `surprisePercent` is a decimal (0.037 = 3.7%). |
+| `analyst_price_targets` | dict: `current`, `low`, `high`, `mean`, `median` | Can be empty without coverage. |
+| `recommendations` | `period`, `strongBuy`, `buy`, `hold`, `sell`, `strongSell` | Row 0 (`0m`) is the current month; the last row is the oldest. |
+| `quarterly_income_stmt` | line items as rows, quarter ends as columns, newest first | Row names have spaces (`Total Revenue`, `Diluted EPS`). Banks and insurers have no `Gross Profit` or `Operating Income`. Values are in `info["financialCurrency"]`. |
 
-## Calendar
+## EPS basis
 
-```python
-ticker.calendar
-```
-
-Returns a dictionary with upcoming events:
-- `Earnings Date` — list of datetime objects (usually a range like [start, end])
-- `Ex-Dividend Date` — next ex-dividend date
-- `Dividend Date` — next dividend payment date
-
-**Edge cases:**
-- Some tickers return an empty dict if no upcoming events are scheduled
-- Earnings dates may show as a 2-day range (the company hasn't specified exact date/time)
-
----
-
-## Earnings Estimate
+`methodology` is `gaap` or `normalized`, and Yahoo's default differs by company (December 2026: GAAP for AAPL and NKE, normalized for JPM and TSM). Statement EPS is always GAAP and, for an ADR, per ordinary share, so it need not match `earnings_history`: JPM's June 2026 quarter was 6.14 normalized and 7.70 GAAP. To put figures on one basis, ask for it:
 
 ```python
-ticker.earnings_estimate
+eps_gaap = ticker.get_earnings_estimate(methodology="gaap")
+history_gaap = ticker.get_earnings_history(methodology="gaap")
 ```
 
-Returns a DataFrame indexed by period:
-- `0q` — current quarter
-- `+1q` — next quarter
-- `0y` — current year
-- `+1y` — next year
+The `methodology` argument needs yfinance 1.8.0 or later.
 
-Columns:
-- `numberOfAnalysts` — number of analysts covering
-- `avg` — consensus average EPS
-- `low` — lowest estimate
-- `high` — highest estimate
-- `yearAgoEps` — EPS from the same period last year
-- `growth` — expected growth rate (decimal, e.g., 0.127 = 12.7%)
+## Missing data
 
----
-
-## Revenue Estimate
-
-```python
-ticker.revenue_estimate
-```
-
-Same structure as `earnings_estimate` but for revenue:
-- `numberOfAnalysts`, `avg`, `low`, `high`, `yearAgoRevenue`, `growth`
-
-**Note**: Revenue figures are in raw numbers (not millions/billions). Format appropriately for display.
-
----
-
-## Earnings History
-
-```python
-ticker.earnings_history
-```
-
-Returns a DataFrame with the last 4 quarters of actual vs estimated earnings:
-
-Columns:
-- `epsEstimate` — consensus EPS estimate at the time
-- `epsActual` — reported EPS
-- `epsDifference` — actual minus estimate
-- `surprisePercent` — surprise as a percentage (decimal)
-
-Index (`quarter`) is the fiscal quarter-end date, oldest first — not the announcement date. Use `ticker.get_earnings_dates()` for report timestamps.
-
-**Note**: `surprisePercent` is already in decimal form (0.037 = 3.7%). Multiply by 100 for display.
-
----
-
-## Earnings Dates
-
-```python
-ticker.get_earnings_dates(limit=8)
-```
-
-Returns a DataFrame indexed by `Earnings Date` — tz-aware announcement timestamps (America/New_York), newest first, including the next scheduled report.
-
-Columns: `EPS Estimate`, `Reported EPS`, `Surprise(%)` (already in percent, e.g. 6.74).
-
-- The upcoming report is the row with no `Reported EPS`.
-- The time of day (US Eastern) gives the timing: at or after 16:00 means after the close; earlier times mean before the open, or occasionally during the session.
-
----
-
-## Analyst Price Targets
-
-```python
-ticker.analyst_price_targets
-```
-
-Returns a dictionary:
-- `current` — current price
-- `low` — lowest analyst target
-- `high` — highest analyst target
-- `mean` — average target
-- `median` — median target
-
----
-
-## Recommendations
-
-```python
-ticker.recommendations
-```
-
-Returns a DataFrame with recommendation counts by period. Columns typically:
-- `strongBuy`, `buy`, `hold`, `sell`, `strongSell`
-- Index represents the period
-
-Use the most recent row for current analyst sentiment distribution.
-
----
-
-## Quarterly Financial Statements
-
-```python
-ticker.quarterly_income_stmt   # Income statement
-ticker.quarterly_balance_sheet  # Balance sheet
-ticker.quarterly_cashflow       # Cash flow
-```
-
-Each returns a DataFrame with financial line items as rows and quarter dates as columns (most recent first).
-
-Key income statement rows for earnings preview:
-- `Total Revenue`
-- `Gross Profit`
-- `Operating Income`
-- `Net Income`
-- `Basic EPS` / `Diluted EPS`
-- `EBITDA`
-
-**Tip**: Compare the last 2-4 quarters to identify trends in revenue growth, margin expansion/compression, and EPS trajectory.
-
----
-
-## Company Info
-
-```python
-ticker.info
-```
-
-Key fields for context:
-- `shortName` — company name
-- `sector`, `industry` — classification
-- `marketCap` — market capitalization
-- `currentPrice` — current stock price
-- `previousClose` — last closing price
-- `trailingPE`, `forwardPE` — P/E ratios
-- `fiftyTwoWeekHigh`, `fiftyTwoWeekLow` — 52-week range
-
----
-
-## Historical Prices (for recent performance)
-
-```python
-# 1-month performance
-hist = ticker.history(period="1mo")
-# 1-week performance
-hist = ticker.history(period="5d")
-```
-
-Use to calculate % change for recent performance context.
-
----
-
-## Error Handling
-
-Always wrap data fetches in try/except:
-
-```python
-try:
-    data = ticker.earnings_estimate
-    if data is None or (hasattr(data, 'empty') and data.empty):
-        print("No earnings estimate data available")
-except Exception as e:
-    print(f"Error: {e}")
-```
-
-Common issues:
-- **No calendar data**: Company hasn't announced next earnings date
-- **Empty estimates**: Ticker may not have analyst coverage (small caps, foreign stocks)
-- **Stale data**: Yahoo Finance estimates may not update in real-time; note this to the user
+yfinance usually returns an empty frame or `None` rather than raising, so test for both. Empty estimates mean Yahoo has no analyst coverage for the ticker, which is common for small caps and some foreign listings.

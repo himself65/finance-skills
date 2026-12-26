@@ -17,7 +17,7 @@ Calculate the premium or discount of an ETF's market price relative to its Net A
 
 ## What it does
 
-1. Fetches the ETF's current market price and NAV from Yahoo Finance
+1. Fetches the ETF's market price and NAV from Yahoo Finance, using intraday indicative NAV where available so both come from the same time
 2. Calculates `(Price - NAV) / NAV × 100` to get the premium/discount percentage
 3. Provides context: is this deviation normal for this ETF category?
 4. Compares against bid-ask spread to filter out market microstructure noise
@@ -43,5 +43,5 @@ No setup required. The skill auto-installs yfinance if needed.
 
 ## Reference files
 
-- `references/etf_premium_reference.md` — Detailed formulas, category benchmarks, ETF universe, creation/redemption mechanics
-- `references/gamma_squeeze_reference.md` — Premium decomposition framework, Black-Scholes gamma + GEX formulas with sign conventions, convergence-timeline mechanics, and gamma-squeeze diagnostic table
+- `references/etf_premium_reference.md` — Category benchmarks, ETF universe, field units, creation/redemption mechanics
+- `references/gamma_squeeze_reference.md` — Premium decomposition framework, GEX code with sign conventions, convergence-timeline mechanics, and gamma-squeeze diagnostic table

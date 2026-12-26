@@ -98,7 +98,8 @@ export function normalizeChainRow(raw, now) {
   const expiry = expirationToIso(raw.expiration);
   const bid = numericOrNull(raw.bid);
   const ask = numericOrNull(raw.ask);
-  const mid = bid != null && ask != null ? (bid + ask) / 2 : null;
+  // 0/0 means no quote, not a price of zero.
+  const mid = bid != null && ask != null && (bid > 0 || ask > 0) ? (bid + ask) / 2 : null;
   const opraType = String(raw['option-type'] ?? '').toLowerCase();
   return {
     expiry,

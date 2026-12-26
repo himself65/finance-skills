@@ -1,148 +1,60 @@
-# Finance Sentiment API Reference
+# Adanos API Reference
 
-This skill uses the Adanos Finance API for read-only stock sentiment research.
+Checked against the OpenAPI document, version 1.59.8, on 2026-12-26. For anything not listed here, fetch the live documents (no key needed): `https://api.adanos.com/llms.txt` (plain text) or `https://api.adanos.com/openapi.json`.
 
-Base docs:
+Contents: Conventions, Compare fields, Other endpoints, Plan limits, Errors
 
-```text
-https://api.adanos.org/docs
-```
+## Conventions
 
-## Authentication
+- Base URL `https://api.adanos.com`, header `X-API-Key: $ADANOS_API_KEY`.
+- `{source}` is `reddit`, `x`, `news`, or `polymarket`; all paths start with `/{source}/stocks/v1`.
+- `from`, `to`: `YYYY-MM-DD`, inclusive UTC days. `from` alone runs to today. `days` is deprecated.
+- No dates: `/compare` and `/stock/{ticker}` cover the last 7 UTC days; `/trending` and `/market-sentiment` cover today only.
+- Share classes: Reddit and X accept `BRK.B` and `BF-B`. On news and Polymarket use the company key (`BRK`), since `/stock/BRK.B` returns 422.
 
-Send the API key as:
+## Compare fields
 
-```bash
--H "X-API-Key: $ADANOS_API_KEY"
-```
+`GET /{source}/stocks/v1/compare?tickers=TSLA,NVDA` (1 to 10 tickers) returns `period_days` and `stocks[]`.
 
-## Compare endpoints
+All sources: `ticker`, `company_name`, `buzz_score` (0-100), `trend` (`rising`, `falling`, `stable`, or `null`), `trend_history` (daily buzz, oldest first), `sentiment_score` (-1 to +1 or `null`), `bullish_pct`, `bearish_pct`.
 
-Use compare endpoints for quick snapshots and multi-ticker comparisons.
+| Source | Additional fields |
+|---|---|
+| Reddit | `mentions`, `unique_posts`, `subreddit_count`, `total_upvotes` (net of downvotes) |
+| X | `mentions`, `unique_tweets`, `unique_authors`, `total_upvotes` (likes) |
+| News | `mentions`, `source_count` |
+| Polymarket | `trade_count`, `market_count` (markets alive at any time in the period), `current_market_count` (open on the last day), `unique_traders`, `total_liquidity` (sum of daily USD balances over the period) |
 
-### Reddit
+## Other endpoints
 
-```text
-GET /reddit/stocks/v1/compare?tickers=TSLA,NVDA&days=7
-```
+| Path | Use |
+|---|---|
+| `/stock/{ticker}` | Detail for one ticker, with daily trend and top mentions or markets. `found: false` means supported but no data in the period |
+| `/stock/{ticker}/explain` | Short explanation of why the stock is discussed (not on Polymarket) |
+| `/trending` | Ranked list; `limit` 1-100 (default 20), `offset`, `type=stock` or `etf` |
+| `/trending/sectors`, `/trending/countries` | Same, aggregated |
+| `/market-sentiment` | One reading for the whole platform |
+| `/search?q=` | Find a ticker by name |
 
-Primary fields:
-- `ticker`
-- `buzz_score`
-- `mentions`
-- `bullish_pct`
-- `bearish_pct`
-- `trend`
-- `sentiment_score`
-- `unique_posts`
-- `subreddit_count`
-- `total_upvotes`
+News `/trending` endpoints also take `source`; other news endpoints reject it with 422. `/stock/{ticker}/mentions` (raw rows) needs the Professional plan.
 
-### X.com
+## Plan limits
 
-```text
-GET /x/stocks/v1/compare?tickers=TSLA,NVDA&days=7
-```
+As of 2026-12-26 (https://adanos.com/pricing). A compare request counts once however many tickers it holds.
 
-Primary fields:
-- `ticker`
-- `buzz_score`
-- `mentions`
-- `bullish_pct`
-- `bearish_pct`
-- `trend`
-- `sentiment_score`
-- `unique_tweets`
-- `total_upvotes`
+| Plan | Requests per month | Per minute | History | Commercial use |
+|---|---|---|---|---|
+| Free | 250 | 100 | 30 days | No |
+| Hobby | 250,000 | 1,000 | 90 days | No |
+| Professional | 2,500,000 | 1,000 | 365 days | Yes |
 
-### News
+## Errors
 
-```text
-GET /news/stocks/v1/compare?tickers=TSLA,NVDA&days=7
-```
-
-Primary fields:
-- `ticker`
-- `buzz_score`
-- `mentions`
-- `bullish_pct`
-- `bearish_pct`
-- `trend`
-- `sentiment_score`
-- `source_count`
-
-### Polymarket
-
-```text
-GET /polymarket/stocks/v1/compare?tickers=TSLA,NVDA&days=7
-```
-
-Primary fields:
-- `ticker`
-- `buzz_score`
-- `trade_count`
-- `bullish_pct`
-- `bearish_pct`
-- `trend`
-- `sentiment_score`
-- `market_count`
-- `unique_traders`
-- `total_liquidity`
-
-## Detail endpoints
-
-Use stock detail endpoints only when the user explicitly asks for a deeper breakdown.
-
-```text
-GET /reddit/stocks/v1/stock/{ticker}
-GET /x/stocks/v1/stock/{ticker}
-GET /news/stocks/v1/stock/{ticker}
-GET /polymarket/stocks/v1/stock/{ticker}
-```
-
-These can include richer fields such as daily trend history and top mentions / top markets.
-
-## Recommended answer patterns
-
-### Single source
-
-Always prioritize these four values:
-
-- `Buzz`
-- `Bullish %`
-- `Mentions` or `Trades`
-- `Trend`
-
-Example:
-
-```text
-TSLA on X.com, last 7 days
-- Buzz: 86.1/100
-- Bullish: 56%
-- Mentions: 2,650
-- Trend: falling
-```
-
-### Multi-source for one ticker
-
-Use one section per source, then synthesize:
-
-- aligned bullish
-- aligned bearish
-- mixed / diverging
-
-Good synthesis prompts:
-- Is Reddit aligned with X?
-- Which source is hottest?
-- Is prediction market activity more bullish than social chatter?
-
-### Multi-ticker comparison
-
-Default ranking:
-- `buzz_score` descending
-
-Useful interpretations:
-- high buzz + high bullish = strong attention with positive tone
-- high buzz + low bullish = controversial / crowded bearish setup
-- low buzz + rising trend = early attention pickup
-- large source disagreement = unstable consensus
+| Status | Meaning |
+|---|---|
+| 400 | No valid ticker, or more than 10 |
+| 401 | Key missing, invalid, or revoked |
+| 403 | Period starts earlier than the plan allows, or the endpoint is not in the plan |
+| 404 | Ticker not supported (detail endpoints; compare returns a zero row instead) |
+| 422 | Bad parameter, `$` in a path ticker, or a period before the platform's first data |
+| 429 | Per-minute limit (wait `Retry-After` seconds) or monthly quota (wait for the reset) |

@@ -1,100 +1,63 @@
 # Dynamic Peer Universe Construction
 
-How to build a peer universe at runtime for correlation analysis. **Do not hardcode ticker lists** — fetch them dynamically so results stay current.
+Build the peer universe at runtime so new listings and renames are picked up. Checked with yfinance 1.9.0 on 2026-12-26.
 
----
+## Industry screen, then sector
 
-## Method 1: Same-Sector Screen (Primary)
-
-Use yfinance's `yf.screen()` + `EquityQuery` to find stocks in the same sector as the target. Note: the screener supports filtering by `sector` but not directly by `industry` — use sector-level screening and let the correlation math surface the closest peers.
+The screener accepts both `industry` and `sector`, but it spells some industries differently from `info["industry"]` (`Software - Infrastructure` there, an em dash without spaces here), so the code matches on letters only.
 
 ```python
 import yfinance as yf
 from yfinance import EquityQuery
 
-def get_sector_peers(ticker_symbol, min_market_cap=1_000_000_000, max_results=30):
-    """Find peers in the same sector above a market cap threshold."""
-    target = yf.Ticker(ticker_symbol)
-    info = target.info
-    sector = info.get("sector", "")
+VALID = EquityQuery("eq", ["region", "us"]).valid_values["industry"]
+_key = lambda s: "".join(c for c in s.lower() if c.isalnum())
+INDUSTRIES = {_key(n): n for names in VALID.values() for n in names}
 
-    if not sector:
-        return []
-
-    # Screen for same-sector stocks on major US exchanges
-    query = EquityQuery("and", [
-        EquityQuery("eq", ["sector", sector]),
-        EquityQuery("gt", ["intradaymarketcap", min_market_cap]),
-        EquityQuery("is-in", ["exchange", "NMS", "NYQ"]),
+def screen_us(field, value, min_cap=1e9, size=20):
+    if field == "industry":
+        if _key(value) not in INDUSTRIES:
+            raise ValueError(f"unknown industry {value!r}; see INDUSTRIES.values()")
+        value = INDUSTRIES[_key(value)]
+    q = EquityQuery("and", [
+        EquityQuery("eq", [field, value]),
+        EquityQuery("eq", ["region", "us"]),
+        EquityQuery("gt", ["intradaymarketcap", min_cap]),
+        EquityQuery("is-in", ["exchange", "NMS", "NYQ", "NGM", "NCM", "ASE"]),
     ])
+    res = yf.screen(q, size=size, sortField="intradaymarketcap", sortAsc=False)
+    return {x["symbol"]: x.get("shortName", "") for x in res.get("quotes", [])}
 
-    result = yf.screen(query, size=max_results, sortField="intradaymarketcap", sortAsc=False)
-
-    peers = []
-    for quote in result.get("quotes", []):
-        symbol = quote.get("symbol", "")
-        if symbol and symbol != ticker_symbol:
-            peers.append(symbol)
-
+def build_peer_universe(symbol, extra_industries=(), min_cap=1e9):
+    """Returns {ticker: company name}, without the target."""
+    info = yf.Ticker(symbol).info
+    industry, sector = info.get("industry"), info.get("sector")
+    peers = screen_us("industry", industry, min_cap) if industry else {}
+    for name in extra_industries:
+        peers.update(screen_us("industry", name, min_cap, size=10))
+    if len(peers) < 10 and sector:
+        peers.update(screen_us("sector", sector, min_cap, size=25))
+    peers.pop(symbol, None)
     return peers
 ```
 
-## Method 2: Thematic Expansion
+- `VALID` lists the industry names grouped by sector; pick `extra_industries` from it.
+- For a small-cap target, lower `min_cap` (e.g. `2e8`); otherwise all its peers are much larger companies.
+- Results are sorted by market cap, so `size` cuts off the small end.
 
-For cross-sector correlations (e.g., AI supply chain spans semis + cloud + software), read the target's business description and screen adjacent sectors:
+## Adjacent industries
 
-```python
-def get_thematic_context(ticker_symbol):
-    """Get company context to inform adjacent-sector screening."""
-    target = yf.Ticker(ticker_symbol)
-    info = target.info
-    return {
-        "sector": info.get("sector", ""),
-        "industry": info.get("industry", ""),
-        "description": info.get("longBusinessSummary", ""),
-    }
-```
+Choose `extra_industries` from the target's `longBusinessSummary`. Examples with Yahoo's industry names:
 
-After reading the company description, screen 1-2 adjacent sectors. For example:
-- A semiconductor company (Technology sector) → also consider screening for related names in "Industrials" (equipment suppliers)
-- A cloud platform → also screen for networking/data-center REITs
-- An EV maker (Consumer Cyclical) → also screen "Basic Materials" (battery materials), "Industrials" (auto parts)
+| Target | Add |
+|---|---|
+| Chip designer (Semiconductors) | Semiconductor Equipment & Materials |
+| Optical networking such as LITE (Communication Equipment) | Scientific & Technical Instruments, Electronic Components |
+| Cloud platform | Information Technology Services, Computer Hardware |
+| EV maker (Auto Manufacturers) | Auto Parts, Electrical Equipment & Parts |
 
-## Combining Methods
+Add named suppliers, customers, or an ETF by hand where the link crosses industries. Keep the total at roughly 15-40.
 
-Build the full universe by combining sector screen + thematic expansion:
+## Benchmarks
 
-```python
-def build_peer_universe(ticker_symbol):
-    """Build a comprehensive peer universe for correlation analysis."""
-    peers = set()
-
-    # 1. Same sector
-    sector_peers = get_sector_peers(ticker_symbol, min_market_cap=1_000_000_000, max_results=25)
-    peers.update(sector_peers)
-
-    # 2. If too few, lower the market cap threshold
-    if len(peers) < 10:
-        more_peers = get_sector_peers(ticker_symbol, min_market_cap=500_000_000, max_results=30)
-        peers.update(more_peers)
-
-    # 3. Add thematic/adjacent sectors based on business description
-    # (model should reason about which adjacent sectors to screen)
-
-    peers.discard(ticker_symbol)
-    return list(peers)
-```
-
-**Target**: 15-30 peers for a meaningful correlation scan. Too few gives sparse results; too many slows the yfinance download.
-
----
-
-## Fallback: Well-Known Groupings
-
-If the screener is unavailable or rate-limited, use well-known benchmarks:
-
-- **Mag 7**: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA
-- **Major indices**: SPY (S&P 500), QQQ (Nasdaq 100), DIA (Dow 30), IWM (Russell 2000)
-- **Sector ETFs**: XLK, XLF, XLE, XLV, XLI, XLP, XLU, XLY, XLC, XLRE, XLB
-
-These ETFs are useful as correlation benchmarks — comparing a stock's correlation to sector ETFs quickly reveals its primary driver.
+Correlation with a few ETFs quickly shows a stock's main driver, and they are the fallback when the screener is rate-limited: SPY, QQQ, IWM, SMH, and the sector ETFs XLK, XLF, XLE, XLV, XLI, XLP, XLU, XLY, XLC, XLRE, XLB.

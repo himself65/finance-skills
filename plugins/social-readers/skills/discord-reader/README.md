@@ -8,15 +8,16 @@ Reads Discord for financial research — reading trading server messages, search
 
 - **Servers** — list all joined servers
 - **Channels** — list channels in the active server
-- **Messages** — read recent messages from the active channel
-- **Search** — find messages by keyword in the active channel
+- **Messages** — read recent messages from the active channel, or one given by URL, ID, or name
+- **Forum posts and threads** — list and read them
+- **Search** — find messages by keyword in the current server or channel
 - **Members** — list online members in the active server
 
 **This skill is read-only.** It does NOT support sending messages, reacting, editing, deleting, or any write operations.
 
 ## Authentication
 
-No bot account or token extraction needed — opencli connects to Discord Desktop via Chrome DevTools Protocol (CDP). Just have Discord running with `--remote-debugging-port=9232`.
+No bot account or token extraction needed — opencli connects to Discord Desktop via Chrome DevTools Protocol (CDP). Discord must be started with a debug port (see Prerequisites).
 
 ## Triggers
 
@@ -44,12 +45,17 @@ See the [main README](../../../../README.md) for more installation options.
 
 ## Prerequisites
 
-- Node.js >= 20 (for `npm install -g @jackwener/opencli`)
-- Discord Desktop running with `--remote-debugging-port=9232`
-- Environment variable: `export OPENCLI_CDP_ENDPOINT="http://127.0.0.1:9232"`
+- Node.js >= 20 (the skill runs `npx -y @jackwener/opencli@1.8.8`)
+- Discord Desktop started with `--remote-debugging-port=9232 --remote-allow-origins=http://127.0.0.1:9232`
 
-The Browser Bridge extension is **not** required for the Discord adapter — it only uses CDP.
+The Browser Bridge extension is **not** required — the adapter only uses CDP.
+
+## Maintainer notes
+
+opencli 2.0 removed its desktop-app adapters, so the skill is pinned to 1.8.8, the last 1.x release. The pin does not affect a global opencli 2.x. The adapter gets no more upstream fixes; if a Discord UI change breaks its selectors, port it to a 2.x user adapter under `opencli-plugins/` or retire the skill.
+
+The environment probe only checks the CDP port. It must not call `discord-app status`: without `OPENCLI_CDP_ENDPOINT`, opencli 1.8.8 restarts a running Discord on macOS, and it skips the confirmation when stdin is not a terminal.
 
 ## Reference files
 
-- `references/commands.md` — Complete read command reference with all flags, research workflows, and usage examples
+- `references/commands.md` — Complete read command reference with flags and output columns

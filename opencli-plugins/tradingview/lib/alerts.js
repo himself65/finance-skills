@@ -8,6 +8,19 @@
  * we accept all of them as fallbacks.
  */
 
+/**
+ * Return the payload unless it is an error envelope (`{ s: "error", err: {...} }`,
+ * sent with HTTP 200), in which case throw.
+ */
+export function unwrapAlerts(payload, path = '') {
+  if (payload?.s === 'error') {
+    const code = payload.err?.code ?? payload.errmsg ?? 'unknown error';
+    const hint = code === 'unauthorized' ? ' — log in inside the TradingView desktop app' : '';
+    throw new Error(`alerts ${path}: ${code}${hint}`);
+  }
+  return payload;
+}
+
 export function normalizeAlerts(payload) {
   const arr = pickAlertList(payload);
   return arr.map((a) => ({
@@ -19,7 +32,7 @@ export function normalizeAlerts(payload) {
     value: numericOrNull(extractValue(a)),
     active: a.active ?? a.is_active ?? null,
     status: a.status ?? a.s ?? '',
-    fired_at: a.fired_at ?? a.last_fire ?? a.created_at ?? '',
+    fired_at: a.fired_at ?? a.fire_time ?? a.last_fire_time ?? a.last_fire ?? '',
   }));
 }
 

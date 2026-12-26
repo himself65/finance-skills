@@ -28,14 +28,18 @@ Generates a post-earnings analysis using Yahoo Finance data via [yfinance](https
 !`python3 -c "exec('try:\n import yfinance\n print(\'yfinance \' + yfinance.__version__ + \' installed\')\nexcept Exception:\n print(\'YFINANCE_NOT_INSTALLED\')')"`
 ```
 
-If `YFINANCE_NOT_INSTALLED`, install it:
+If `YFINANCE_NOT_INSTALLED`, install it. If the version is older than 1.8.0, run the same command: earlier releases lack the EPS basis (`methodology`) that Step 2 relies on.
 
-```python
-import subprocess, sys
-subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "yfinance"])
+```bash
+python3 -m pip install -q -U yfinance
 ```
 
-If already installed, skip to the next step.
+If pip refuses with `externally-managed-environment` (Homebrew and most Linux system Pythons), use a virtual environment and run the scripts with its Python:
+
+```bash
+python3 -m venv "${TMPDIR:-/tmp}/yfinance-venv"
+"${TMPDIR:-/tmp}/yfinance-venv/bin/pip" install -q -U yfinance
+```
 
 ---
 
@@ -50,7 +54,7 @@ import pandas as pd
 ticker = yf.Ticker("AAPL")  # replace with actual ticker
 
 # --- Earnings results ---
-earnings_dates = ticker.get_earnings_dates(limit=12)  # report timestamps, newest first
+earnings_dates = ticker.get_earnings_dates(limit=12)  # report timestamps, newest first; None for funds
 earnings_hist = ticker.earnings_history               # last 4 quarters, indexed by fiscal quarter-end, oldest first
 
 # --- Financial statements (about five quarters, newest first) ---
@@ -69,44 +73,64 @@ recommendations = ticker.recommendations
 | Data Source | Key Fields | Purpose |
 |---|---|---|
 | `get_earnings_dates()` | Earnings Date, EPS Estimate, Reported EPS, Surprise(%) | Which report, when, and the beat/miss |
-| `earnings_history` | epsEstimate, epsActual, epsDifference, surprisePercent | Last four quarters' results by fiscal quarter |
-| `quarterly_income_stmt` | TotalRevenue, GrossProfit, OperatingIncome, NetIncome, BasicEPS | Actual financials |
+| `earnings_history` | epsEstimate, epsActual, epsDifference, surprisePercent, methodology | Last four quarters' results by fiscal quarter |
+| `quarterly_income_stmt` | `Total Revenue`, `Gross Profit`, `Operating Income`, `Net Income`, `Diluted EPS` rows | Actual financials (banks and insurers lack the gross and operating rows) |
 | `history()` | Daily closes around each report | Stock price reaction |
 | `info` | currentPrice, marketCap, forwardPE | Current context |
-| `news` | Recent headlines | Earnings-related news |
+| `news` | `content.title`, `content.pubDate` | Earnings-related news |
 
 ---
 
 ## Step 3: Find the Report and Measure the Reaction
 
-`earnings_history` is indexed by fiscal quarter-end, not by announcement date, so take report timing from `get_earnings_dates()`: the most recent report is the newest row with a `Reported EPS`. Its timestamp (US Eastern) sets the reaction window: at or after 16:00 means the company reported after the close; anything earlier means before the open or, occasionally, during the session. If the user asked about a specific quarter, use that row instead.
+`earnings_history` is indexed by fiscal quarter-end, not by announcement date, so take report timing from `get_earnings_dates()`: the most recent report is the newest row with a `Reported EPS`. The timestamp, converted to the exchange's timezone, sets the reaction window. For an older quarter, raise `i` (and `limit` above if needed).
 
 ```python
-def earnings_reaction(ticker, report_ts):
+# Regular-session close, local time, for exchanges that don't close at 16:00
+CLOSE_HOUR = {"Asia/Tokyo": 15.5, "Asia/Seoul": 15.5, "Asia/Kolkata": 15.5, "Asia/Shanghai": 15,
+              "Asia/Taipei": 13.5, "Europe/London": 16.5, "Europe/Paris": 17.5, "Europe/Berlin": 17.5,
+              "Europe/Amsterdam": 17.5, "Europe/Zurich": 17.5, "Europe/Madrid": 17.5, "Europe/Rome": 17.5,
+              "Europe/Stockholm": 17.5}
+
+def earnings_reaction(closes, report_ts):
     """% move from the last close before the report to the first close after it."""
-    daily = ticker.history(start=(report_ts - pd.Timedelta(days=10)).date(),
-                           end=(report_ts + pd.Timedelta(days=10)).date())
-    closes = daily["Close"]
-    days = closes.index.date
-    d = report_ts.date()
-    if report_ts.hour >= 16:  # reported after the close: report-day close -> next close
+    tz = closes.index.tz
+    close_hour = CLOSE_HOUR.get(str(tz), 16)
+    ts, now = report_ts.tz_convert(tz), pd.Timestamp.now(tz=tz)
+    days, d = closes.index.date, ts.date()
+    if ts.hour + ts.minute / 60 >= close_hour:  # after the close: report-day close -> next close
         pre, post = closes[days <= d], closes[days > d]
-    else:                     # before the open or intraday: prior close -> report-day close
+    else:                                       # before the open or intraday: prior close -> report-day close
         pre, post = closes[days < d], closes[days >= d]
     if pre.empty or post.empty:
-        return None           # the reaction session hasn't closed yet
+        return None                             # no session since the report
+    if post.index[0].date() == now.date() and now.hour + now.minute / 60 < close_hour:
+        return None                             # that bar is a live price, not a close
     return (post.iloc[0] / pre.iloc[-1] - 1) * 100
 
 reported = earnings_dates[earnings_dates["Reported EPS"].notna()]
-latest_ts = reported.index[0]
-reaction_pct = earnings_reaction(ticker, latest_ts)
+i = 0  # 0 = latest report; raise it for an older quarter
+window = reported.index[i:i + 5]  # the report plus the four before it
+closes = ticker.history(start=(window[-1] - pd.Timedelta(days=10)).date())["Close"].dropna()
 
-# Typical earnings-day move over the prior four reports
-prior_moves = [earnings_reaction(ticker, ts) for ts in reported.index[1:5]]
-avg_abs_move = pd.Series([abs(m) for m in prior_moves if m is not None]).mean()
+moves = [earnings_reaction(closes, ts) for ts in window]
+reaction_pct = moves[0]
+avg_abs_move = pd.Series([abs(m) for m in moves[1:] if m is not None]).mean()
+
+# Freshness: has Yahoo loaded this report, and its financial statements?
+now = pd.Timestamp.now(tz="America/New_York")
+eps_pending = earnings_dates[(earnings_dates.index > reported.index[0]) & (earnings_dates.index < now)]
+has_quarters = not quarterly_income.empty and not earnings_hist.empty   # half-yearly reporters (NESN.SW) can have none
+statement_quarter = quarterly_income.columns[0] if has_quarters else None
+statements_lag = (earnings_hist.index[-1] - statement_quarter).days > 45 if has_quarters else None
 ```
 
-If `reaction_pct` is `None`, the report came after the most recent close; say the regular-session reaction is still pending (an intraday `history(..., prepost=True)` call shows the after-hours move if the user wants it).
+Act on what the checks return:
+
+- `eps_pending` is not empty: a report date has passed but Yahoo has no result yet. If that is the report the user means, say so and take the figures from the company's press release if you have web access; don't present the prior quarter as the new one.
+- `statements_lag` is true: Yahoo has the new EPS but not the new statements, which can take days to weeks. `quarterly_income` column 0 is then the previous quarter. Take the new quarter's revenue and margins from the press release if you can; otherwise label the statement figures with `statement_quarter` and say the new ones are pending.
+- `statements_lag` is `None`: Yahoo has no quarterly statements or no EPS history. Use `ticker.income_stmt` (annual) for revenue and margins and label it as annual.
+- `reaction_pct` is `None`: the reaction session hasn't closed yet; say so. An intraday `history(period="1d", interval="5m", prepost=True)` call shows the move so far if the user wants it.
 
 ---
 
@@ -115,8 +139,8 @@ If `reaction_pct` is `None`, the report came after the most recent close; say th
 Cover these areas, leading with the result:
 
 1. **Headline result** — EPS actual vs estimate with the surprise %, revenue with year-over-year growth, and the stock's reaction.
-2. **Estimates vs actuals** — EPS estimate, actual, and surprise ($ and %) for the quarter in question.
-3. **Quarterly trends** — revenue, gross margin, operating margin, and EPS for the recent quarters, with margins computed from the statements (gross profit / revenue, operating income / revenue). yfinance usually returns about five quarters, so year-over-year growth is available for the latest quarter only (column 0 vs column 4); show sequential change for the others rather than inventing a comparison.
+2. **Estimates vs actuals** — EPS estimate, actual, and surprise ($ and %) for the quarter in question, with the basis from `methodology` (GAAP or normalized; the default differs by company). Statement EPS is always GAAP, so don't set it against a normalized estimate.
+3. **Quarterly trends** — revenue, gross margin, operating margin, and EPS for the recent quarters, with margins computed from the statements (gross profit / revenue, operating income / revenue; net margin for a bank). yfinance usually returns about five quarters, so year-over-year growth is available for the latest quarter only; match the year-ago column by date, as in the reference file, and show sequential change for the others rather than inventing a comparison.
 4. **Price reaction** — the move in the reaction session, how it compares with the stock's average absolute earnings move over the prior four reports, and whether the stock has since held, given back, or extended the move.
 5. **What changed** — margin direction vs the prior quarter, any shift in the revenue growth trajectory, how this surprise compares with the company's usual pattern, and current analyst sentiment if available.
 
@@ -132,6 +156,6 @@ Include the caveats that apply: Yahoo Finance data doesn't capture everything fr
 
 ## Reference Files
 
-- `references/api_reference.md` — Detailed yfinance API reference for earnings history and financial statement methods
+- `references/api_reference.md` — Return shapes, margin and year-over-year code, and EPS-basis details
 
-Read the reference file when you need exact method signatures or to handle edge cases in the financial data.
+Read it before computing margins or growth.

@@ -62,6 +62,12 @@ test('normalizeChainRow — handles missing bid/ask', () => {
   assert.equal(row.mid, null);
 });
 
+test('normalizeChainRow — 0/0 is no quote, so mid is null', () => {
+  const raw = { 'option-type': 'call', expiration: 20260522, strike: 100, bid: 0, ask: 0 };
+  assert.equal(normalizeChainRow(raw, NOW).mid, null);
+  assert.equal(normalizeChainRow({ ...raw, ask: 0.05 }, NOW).mid, 0.025);
+});
+
 test('strikesAroundSpot — symmetric band of 2N+1 per (expiry × type)', () => {
   const expiry = '2026-05-22';
   const baseRow = { expiry, dte: 12, type: 'call', bid: 1, ask: 2, mid: 1.5,

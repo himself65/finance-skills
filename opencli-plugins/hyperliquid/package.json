@@ -1,6 +1,6 @@
 {
   "name": "@himself65/opencli-plugin-hyperliquid",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read-only opencli adapter for Hyperliquid's public info API — perp/spot markets, mids, L2 order book, candles, funding history, and a cross-venue funding-arb screen. Market data only, no API key.",
   "type": "module",
   "private": true,

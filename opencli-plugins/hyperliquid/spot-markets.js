@@ -20,9 +20,9 @@ cli({
     { name: 'pair', help: 'Filter by pair or base token (e.g. PURR or PURR/USDC). Omit for all.' },
     { name: 'sort', default: 'dayNtlVlm', choices: SORT_FIELDS, help: 'Sort field (desc, except pair = asc)' },
     { name: 'limit', type: 'int', help: 'Max rows after sort (omit for all)' },
-    { name: 'canonical-only', type: 'boolean', default: false, help: 'Only show canonical (named) pairs, hiding @index pairs' },
+    { name: 'canonical-only', type: 'boolean', default: false, help: 'Only pairs the API flags canonical (currently just PURR/USDC)' },
   ],
-  columns: ['pair', 'base', 'markPx', 'midPx', 'change24hPct', 'dayNtlVlm', 'circulatingSupply', 'marketCap', 'canonical'],
+  columns: ['pair', 'coin', 'base', 'markPx', 'midPx', 'change24hPct', 'dayNtlVlm', 'circulatingSupply', 'marketCap', 'canonical'],
   func: async (args) => {
     const [meta, ctxs] = await infoFetch({ type: 'spotMetaAndAssetCtxs' });
     let rows = normalizeSpotMarkets(meta, ctxs);
@@ -31,7 +31,7 @@ cli({
 
     if (args.pair) {
       const q = String(args.pair).toUpperCase().trim();
-      rows = rows.filter((r) => String(r.pair).toUpperCase().includes(q) || String(r.base).toUpperCase() === q);
+      rows = rows.filter((r) => [r.pair, r.base, r.coin].some((v) => String(v).toUpperCase() === q));
       if (rows.length === 0) throw new Error(`No spot pair matching "${args.pair}".`);
     }
 

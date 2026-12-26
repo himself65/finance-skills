@@ -13,6 +13,7 @@ Reads Twitter/X for financial research — searching market discussions, reading
 - **User tweets** — fetch a user's recent posts (chronological)
 - **User profiles** — look up users, their followers, and following
 - **Tweet threads & articles** — view specific threads and long-form articles
+- **Lists** — read your X lists and their tweets
 - **Notifications** — read your Twitter notifications
 
 **This skill is read-only.** It does NOT support posting, liking, retweeting, replying, or any write operations.
@@ -46,11 +47,10 @@ See the [main README](../../../../README.md) for more installation options.
 
 ## Prerequisites
 
-- Node.js >= 20 (for `npm install -g @jackwener/opencli`)
-- Chrome with the [Browser Bridge extension](https://github.com/jackwener/opencli/releases) installed (load unpacked from `chrome://extensions` in Developer mode)
+- Node.js >= 20.18.1 and opencli 2.x (`npm install -g @jackwener/opencli`)
+- Chrome with the [OpenCLI Browser Bridge extension](https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk)
 - Logged into x.com in Chrome
 
 ## Reference files
 
-- `references/commands.md` — Complete read command reference with all flags, research workflows, and usage examples
-- `references/schema.md` — Output format documentation and column definitions
+- `references/commands.md` — Output columns per command, extra flags, and the write commands to avoid

@@ -14,11 +14,9 @@ description: >
 
 If your host has not already executed the shell probes below (for example, in Codex), run the commands inside the `!` wrappers with its shell tool before choosing a setup path. Use the actual output; if shell access is unavailable, report that limitation.
 
-Reads Twitter/X for financial research using [opencli](https://github.com/jackwener/opencli), a universal CLI tool that bridges web services to the terminal via browser session reuse.
+Reads Twitter/X for financial research using [opencli](https://github.com/jackwener/opencli), which reuses the user's logged-in Chrome session. No API keys are needed.
 
-**This skill is read-only.** It is designed for financial research: searching market discussions, reading analyst tweets, tracking sentiment, and monitoring financial news on Twitter/X. It does NOT support posting, liking, retweeting, replying, or any write operations.
-
-**Important**: opencli reuses your existing Chrome login session — no API keys or cookie extraction needed. Just be logged into x.com in Chrome and have the Browser Bridge extension installed.
+**This skill is read-only.** Run only the commands listed in Step 2. opencli also exposes commands that post, message, or change the account; `references/commands.md` lists them.
 
 ---
 
@@ -27,156 +25,82 @@ Reads Twitter/X for financial research using [opencli](https://github.com/jackwe
 **Current environment status:**
 
 ```
-!`(command -v opencli && opencli doctor 2>&1 | head -5 && echo "READY" || echo "SETUP_NEEDED") 2>/dev/null || echo "NOT_INSTALLED"`
+!`(if command -v opencli >/dev/null; then opencli --version; opencli doctor -f json 2>&1 | grep -Eq '"extensionConnected": *true' && echo READY || echo SETUP_NEEDED; else echo NOT_INSTALLED; fi) 2>/dev/null`
 ```
 
-If the status above shows `READY`, skip to Step 2. If `NOT_INSTALLED`, install first:
+- `READY` with version 2.x: go to Step 2.
+- `NOT_INSTALLED`: `npm install -g @jackwener/opencli` (Node.js >= 20.18.1).
+- Version 1.x: the commands and output below target 2.x. Tell the user that upgrading removes the 1.x plugin and desktop-app commands, then run the same install command if they agree.
+- `SETUP_NEEDED`: the Browser Bridge extension is not connected. Ask the user to:
+  1. Install **OpenCLI** from the [Chrome Web Store](https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk) (or load the zip from the [Releases page](https://github.com/jackwener/opencli/releases) unpacked in `chrome://extensions`).
+  2. Log into x.com in that Chrome profile.
+  3. Re-run `opencli doctor`.
 
-```bash
-# Install opencli globally
-npm install -g @jackwener/opencli
-```
-
-If `SETUP_NEEDED`, guide the user through setup:
-
-### Setup
-
-opencli requires Node.js >= 20 and a Chrome browser with the Browser Bridge extension:
-
-1. **Install the Browser Bridge extension:**
-   - Download the latest `opencli-extension-v{version}.zip` from the [GitHub Releases page](https://github.com/jackwener/opencli/releases)
-   - Unzip it, open `chrome://extensions` in Chrome, and enable **Developer mode**
-   - Click **Load unpacked** and select the unzipped folder
-2. **Login to x.com** in Chrome — opencli reuses your existing browser session
-3. **Verify connectivity:**
-
-```bash
-opencli doctor
-```
-
-This auto-starts the daemon, verifies the extension is connected, and checks session health.
-
-### Common setup issues
-
-| Symptom | Fix |
-|---------|-----|
-| `Extension not connected` | Install Browser Bridge extension in Chrome and ensure it's enabled |
-| `Daemon not running` | Run `opencli doctor` — it auto-starts the daemon |
-| `No session for twitter.com` | Login to x.com in Chrome, then retry |
-| `CSRF token missing` | Refresh x.com in Chrome to regenerate the ct0 cookie |
+`opencli doctor` exits 0 even when the extension is missing, so read `data.extensionConnected` and `data.issues`, not the exit code.
 
 ---
 
 ## Step 2: Identify What the User Needs
 
-Match the user's request to one of the read commands below, then use the corresponding command from `references/commands.md`.
-
 | User Request | Command | Key Flags |
 |---|---|---|
-| Setup check | `opencli doctor` | — |
 | Home feed / timeline | `opencli twitter timeline` | `--type for-you\|following`, `--limit N` (default 20) |
-| Search tweets | `opencli twitter search "QUERY"` | `--filter top\|live`, `--limit N` (default 15) |
+| Search tweets | `opencli twitter search 'QUERY'` | `--product top\|live`, `--from USER`, `--exclude replies\|retweets`, `--limit N` (default 15) |
+| Find accounts | `opencli twitter search 'QUERY' --type people` | `--limit N` |
 | Trending topics | `opencli twitter trending` | `--limit N` (default 20) |
 | Bookmarks | `opencli twitter bookmarks` | `--limit N` (default 20) |
-| Recent tweets from a user | `opencli twitter tweets USERNAME` | `--limit N` (default 20) |
-| View a specific thread | `opencli twitter thread TWEET_ID` | `--limit N` (default 50) |
-| Twitter article | `opencli twitter article TWEET_ID` | — |
-| User profile | `opencli twitter profile USERNAME` | — (defaults to logged-in user) |
-| Followers | `opencli twitter followers USERNAME` | `--limit N` (default 50) |
-| Following | `opencli twitter following USERNAME` | `--limit N` (default 50) |
+| Recent tweets from a user | `opencli twitter tweets USERNAME` | `--limit N` (default 20), `--expand-urls true` |
+| View a specific thread | `opencli twitter thread TWEET_ID_OR_URL` | `--limit N` (default 50) |
+| Twitter article | `opencli twitter article TWEET_ID_OR_URL` | — |
+| User profile | `opencli twitter profile USERNAME` | — |
+| Followers / following | `opencli twitter followers USERNAME`, `following USERNAME` | `--limit N` (default 50) |
+| The user's X lists | `opencli twitter lists`, then `opencli twitter list-tweets LIST_ID` | `--limit N` (default 50) |
 | Notifications | `opencli twitter notifications` | `--limit N` (default 20) |
+
+`tweets`, `profile`, `followers`, and `following` fall back to the logged-in user when USERNAME is omitted, so always pass it when the question is about someone else.
 
 ---
 
 ## Step 3: Execute the Command
 
-### General pattern
-
 ```bash
-# Use -f json or -f yaml for structured output
-opencli twitter timeline -f json --limit 20
+opencli twitter search '$AAPL earnings' --product live --exclude retweets --limit 20
+opencli twitter search 'Fed rate decision since:2026-12-01' --limit 20
+opencli twitter tweets elerianm --limit 20
 opencli twitter timeline --type following --limit 20
-
-# Recent tweets from a specific user
-opencli twitter tweets elonmusk --limit 20 -f json
-
-# Searching for financial topics
-opencli twitter search "$AAPL earnings" --filter live --limit 10 -f json
-opencli twitter search "Fed rate decision" --limit 20 -f yaml
-
-# Trending topics
-opencli twitter trending --limit 20 -f json
 ```
 
-### Key rules
+- **Put cashtag queries in single quotes.** In double quotes the shell expands `$AAPL` to an empty string and the search silently runs without the ticker.
+- Use `--product live` for breaking news and earnings reactions; the default (`top`) ranks by engagement and can be days old.
+- Raw X operators work inside the query: `from:`, `since:YYYY-MM-DD`, `until:`, `lang:en`, `OR`, `"exact phrase"`.
+- Start with a `--limit` of 10-20 and raise it only if the user asks for more.
 
-1. **Check setup first** — run `opencli doctor` before any other command if unsure about connectivity
-2. **Use `-f json` or `-f yaml`** for structured output when processing data programmatically
-3. **Use `-f csv`** when the user wants spreadsheet-compatible output
-4. **Use `--limit N`** to control result count — start with 10-20 unless the user asks for more
-5. **For search, use `--filter`** — `top` (default) for relevance, `live` for latest tweets
-6. **Read-only** — don't post, like, retweet, reply, quote, follow, or delete, even though opencli exposes some of these commands
+Output is JSON by default, wrapped in an envelope: rows are in `data` when `ok` is true, and `error.code`, `error.message`, and `error.hint` explain a failure. `-f csv`, `-f md`, `-f yaml`, and `-f table` are also available; CSV prints bare rows without the envelope.
 
-### Output format flag (`-f`)
-
-| Format | Flag | Best for |
-|---|---|---|
-| Table | `-f table` (default) | Human-readable terminal output |
-| JSON | `-f json` | Programmatic processing, LLM context |
-| YAML | `-f yaml` | Structured output, readable |
-| Markdown | `-f md` | Documentation, reports |
-| CSV | `-f csv` | Spreadsheet export |
-
-### Output columns
-
-Tweet-listing commands (`timeline`, `search`, `thread`) include: `id`, `author`, `text`, `created_at`, `likes`, `retweets`, `replies`, `views`, `url`, `has_media`, `media_urls`.
-
-`tweets` (per-user posts) also includes `is_retweet`.
-
-`bookmarks` columns: `author`, `text`, `likes`, `retweets`, `bookmarks`, `url`.
-
-`trending` columns: `rank`, `topic`, `tweets`, `category`.
-
-Profile (`profile`) columns: `screen_name`, `name`, `bio`, `location`, `url`, `followers`, `following`, `tweets`, `likes`, `verified`, `created_at`.
-
-`followers` / `following` columns: `screen_name`, `name`, `bio`, `followers`.
-
-`notifications` columns: `id`, `action`, `author`, `text`, `url`.
+Tweet rows include `id`, `author` (handle without `@`), `text`, `created_at`, `likes`, `retweets`, `replies`, `views`, `url`, and media, card, and quoted-tweet fields. See `references/commands.md` for the other commands.
 
 ---
 
 ## Step 4: Present the Results
 
-Lead with what matters for the user's research question rather than a raw dump. Attribute each tweet (@handle, text, engagement such as likes and views, and the URL when the user may want the full thread), group search results by theme, and note the bullish or bearish lean and where views are consensus or contrarian. For profiles, give follower count, bio, and notable recent activity. Keep browser session details private.
-
----
-
-## Step 5: Diagnostics
-
-If something isn't working, run:
-
-```bash
-opencli doctor
-```
-
-This checks daemon status, extension connectivity, and browser session health.
+Lead with what matters for the user's research question rather than a raw dump. Attribute each tweet (@handle, text, engagement such as likes and views, and the URL when the user may want the full thread), group search results by theme, and note the bullish or bearish lean and where views are consensus or contrarian. Say how many tweets the read rests on and their date range: a 20-tweet search is a sample, not a measure of market sentiment. For profiles, give follower count, bio, and notable recent activity. Keep browser session details private.
 
 ---
 
 ## Error Reference
 
-| Error | Cause | Fix |
-|-------|-------|-----|
-| `Extension not connected` | Browser Bridge not installed/enabled | Install extension and enable it in Chrome |
-| `No session` | Not logged into x.com | Login to x.com in Chrome |
-| `CSRF token missing` | Cookie expired or page needs refresh | Refresh x.com in Chrome |
-| Rate limited | Too many requests | Wait a few minutes, then retry |
+| Exit code | Meaning | Fix |
+|---|---|---|
+| 2 | Bad argument or unknown command | Check `opencli twitter <command> --help` |
+| 66 | Empty result | Broaden the query, or check that the page shows content in Chrome |
+| 69 | Browser Bridge not connected | Enable the extension, then `opencli daemon restart` and `opencli doctor` |
+| 75 | Timed out | Retry once |
+| 77 | Not logged in | Log into x.com in Chrome (refresh the page if already logged in) |
+
+If the site rate-limits, wait a few minutes before retrying; repeated calls put the user's account at risk.
 
 ---
 
 ## Reference Files
 
-- `references/commands.md` — Complete read command reference with all flags, research workflows, and usage examples
-- `references/schema.md` — Output format documentation and column definitions
-
-Read the reference files when you need exact command syntax, research workflow patterns, or output details.
+- `references/commands.md` — output columns per command, extra flags, and the write commands to avoid

@@ -1,17 +1,6 @@
 # ETF Premium/Discount Reference
 
-## Core Formula
-
-```
-Premium/Discount (%) = (Market Price - NAV) / NAV × 100
-```
-
-Where:
-- **Market Price** = the price at which the ETF is currently trading on the exchange
-- **NAV** (Net Asset Value) = the per-share value of the ETF's underlying holdings, calculated by the fund at end of day
-
-A **positive** value means the ETF trades at a **premium** (more expensive than underlying assets).
-A **negative** value means the ETF trades at a **discount** (cheaper than underlying assets).
+Contents: creation/redemption mechanics · yfinance fields and limits · typical ranges by category · ETF universe for screening · historical premium sources
 
 ---
 
@@ -33,10 +22,10 @@ This arbitrage mechanism keeps most liquid ETFs within a few basis points of NAV
 | Underlying market closed | Price reflects expectations, NAV is stale | International (EEM, VWO, KWEB) |
 | Underlying assets illiquid | APs can't efficiently create/redeem | Bond (HYG, JNK, EMB), Small-cap |
 | Market stress / volatility | APs widen spreads or step back | All types, especially credit |
-| Regulatory constraints | Creation units restricted | Crypto (IBIT, BITO) early days |
-| Futures contango/backwardation | NAV drag from roll costs | Commodity (USO, UNG) |
-| Daily leverage reset | Compounding creates tracking error | Leveraged (TQQQ, SQQQ) |
-| Retail demand surge | Buying pressure exceeds AP capacity | Thematic (ARKK), new launches |
+| Creations suspended or capped | New supply stops, premium builds | Futures-based and single-country funds at position or quota limits |
+| Retail demand surge | Buying pressure exceeds AP capacity | Thematic, new launches |
+
+Futures roll cost (contango) and daily leverage reset are **not** on this list: both are already inside NAV. They explain underperformance against spot or against the index multiple, not a premium or discount.
 
 ---
 
@@ -46,52 +35,50 @@ This arbitrage mechanism keeps most liquid ETFs within a few basis points of NAV
 
 | Field | Description | Notes |
 |---|---|---|
-| `navPrice` | Most recent official NAV per share | Updated daily at market close |
-| `regularMarketPrice` | Current/last trading price | May be delayed 15 min |
-| `previousClose` | Prior day closing price | Use as fallback for price |
+| `navPrice` | Most recent official NAV per share | Struck once a day, published after the close; no date field |
+| `regularMarketPrice` | Current/last trading price | Time is in `regularMarketTime`; at early closes it predates the NAV |
+| `regularMarketPreviousClose` | Prior day closing price | Pair with `navPrice` while the market is open |
+| `^<TICKER>-IV` (separate symbol) | Indicative intraday NAV | 5-minute history available; coverage is partial |
 | `totalAssets` | Total fund AUM in dollars | Not per-share |
-| `netExpenseRatio` | Annual expense ratio (decimal) | e.g., 0.03 = 0.03% |
-| `category` | Morningstar category | e.g., "Intermediate Core Bond" |
+| `netExpenseRatio` | Annual expense ratio (percent) | e.g., 0.03 = 0.03% |
+| `ytdReturn` | Year-to-date return (percent) | e.g., 8.33 = 8.33% |
+| `category` | Morningstar category | e.g., "Intermediate Core Bond", "Greater China Region" |
 | `fundFamily` | ETF issuer | e.g., "iShares", "Vanguard" |
 | `quoteType` | Security type | Must be "ETF" |
-| `bid` / `ask` | Current bid and ask prices | For spread calculation |
+| `bid` / `ask` | Current bid and ask prices | Only valid while `marketState` is `REGULAR` |
 | `averageVolume` | Average daily volume | Liquidity indicator |
 | `yield` | Distribution yield (decimal) | e.g., 0.039 = 3.9% |
 
 ### Limitations
 
-- **No historical NAV**: yfinance only provides the most recent `navPrice`. You cannot build a time series of premiums/discounts from yfinance alone.
+- **No historical NAV**: yfinance only provides the most recent `navPrice`. The `^<TICKER>-IV` symbols give a few days of intraday indicative NAV, but no long daily history.
 - **NAV timing**: The `navPrice` reflects end-of-day calculation. During trading hours, the market price moves but NAV is static until the next calculation.
 - **Not all tickers**: Some very new or obscure ETFs may not have `navPrice` populated.
-- **Delay**: Market prices may be delayed 15 minutes for some exchanges.
 
 ---
 
 ## Category-Specific Benchmarks
 
-### What's "Normal" Premium/Discount by Category
+Rough ranges for a synchronized price/NAV pair in calm markets. They are rules of thumb, not published statistics; prefer the fund's own premium history (last section) when the call matters.
 
-| Category | Typical Range | Explanation |
+| Category | Typical range | Why |
 |---|---|---|
-| US Large-Cap Equity (SPY, QQQ, VOO) | ±0.01% to ±0.05% | Extremely liquid, tight arbitrage |
-| US Mid/Small-Cap (IWM, IJR) | ±0.02% to ±0.10% | Slightly wider due to smaller underlying stocks |
-| US Bond - Investment Grade (AGG, BND, LQD) | ±0.05% to ±0.30% | Bond market less liquid than equities |
-| US Bond - High Yield (HYG, JNK) | ±0.10% to ±0.50% | Corporate bonds can be very illiquid |
-| EM Bonds (EMB) | ±0.20% to ±1.0% | Illiquid underlyings + time-zone issues |
-| International Equity (EFA, EEM, VWO) | ±0.10% to ±0.50% | Time-zone mismatch when US trades but foreign markets closed |
-| China/EM Single-Country (KWEB, FXI, INDA) | ±0.15% to ±0.80% | Capital controls, ADR conversion, and time-zone effects |
-| Commodity (GLD, SLV, IAU) | ±0.05% to ±0.20% | Physical backing is straightforward but has storage costs |
-| Futures-Based Commodity (USO, UNG) | ±0.20% to ±1.0% | Contango/backwardation and roll mechanics |
-| Crypto (IBIT, BITO, FBTC) | ±0.50% to ±3.0% | Young market, high demand, AP mechanics still developing |
-| Leveraged/Inverse (TQQQ, SQQQ) | ±0.20% to ±1.5% | Daily reset, compounding effects, and swap counterparty risk |
-| Thematic/Active (ARKK, JEPI) | ±0.10% to ±0.50% | Varies with popularity and underlying liquidity |
+| US large-cap equity (SPY, QQQ, VOO) | ±0.05% | Tight arbitrage |
+| US mid/small-cap (IWM, IJR) | ±0.10% | Less liquid underlying stocks |
+| Investment-grade bonds (AGG, BND, LQD) | ±0.30% | Bonds trade by dealer quote; NAV at bid favors small premiums |
+| High yield (HYG, JNK, USHY) | ±0.50% | Same, with wider bond spreads |
+| EM bonds (EMB) | ±1.0% | Illiquid underlyings and time zones |
+| International equity (EFA, EEM, VWO) | ±0.50% | NAV uses home-market closes |
+| China/single-country (KWEB, FXI, INDA) | ±1.0% | Same, plus larger overnight news |
+| Physical metals (GLD, SLV, IAU) | ±0.50% | NAV can be struck at a London benchmark time |
+| Futures-based commodity (USO, UNG) | ±0.50% | Futures settle before the 4 pm ET close |
+| Spot crypto (IBIT, FBTC) | ±0.30% | In-kind creations allowed since July 2025 |
+| Leveraged/inverse (TQQQ, SQQQ) | ±0.30% | Timing differences are multiplied by the leverage |
+| Active/income (ARKK, JEPI) | ±0.20% | Liquid US underlyings |
 
 ### Stress Scenarios
 
-During market stress (e.g., March 2020 COVID crash, 2022 bond rout), discounts can widen dramatically:
-- Bond ETFs saw discounts of 3-5% during March 2020
-- High-yield ETFs (HYG, JNK) hit 5%+ discounts
-- International ETFs can gap to 2-3% premiums/discounts during geopolitical events
+In March 2020 investment-grade bond ETFs traded far below NAV: LQD closed at a 5.0% discount on March 12, and AGG and BND were 4.4% and 6.2% below on March 16. NAVs lagged the market, so part of each discount was the ETF pricing the bonds first (BIS Bulletin 6, 2020).
 
 ---
 
@@ -106,7 +93,7 @@ EFA, EEM, VWO
 GLD, SLV
 ```
 
-### Tier 2: Category Leaders
+### Tier 2: Category Leaders (all tickers traded as of 2026-12-24)
 
 ```
 # Bond
@@ -127,54 +114,20 @@ TQQQ, SQQQ, SPXU, UPRO, JNUG, JDST, SOXL, SOXS
 # Sector
 XLF, XLE, XLK, XLV, XLI, XLP, XLU, XLRE, XLC, XLB, XLY
 
-# Sector - Semis/Tech (often show large premiums/discounts)
+# Sector - Semis/Tech
 SOXX, SMH, IGV, XSD
 
-# Sector - Healthcare (frequently discounted during volatility)
+# Sector - Healthcare
 XBI, IBB, IHI
 
 # Income / Dividend
 JEPI, JEPQ, SCHD, VYM, DVY, DIVO, HDV, QYLD
 
-# Thematic / Active (prone to large premiums/discounts due to illiquid underlyings)
+# Thematic / Active
 ARKK, ARKW, ARKG, HACK, CLOU, WCLD, BUG, BOTZ, ROBO, LIT, TAN, ICLN
 ```
 
-### Tier 3: Peer Comparison Groups
-
-When analyzing a single ETF, compare it to peers in the same category. This helps distinguish ETF-specific deviations from market-wide patterns.
-
-```
-Digital Assets:          IBIT, BITO, FBTC, ETHA, ARKB, GBTC
-Intermediate Core Bond:  AGG, BND, SCHZ
-High Yield Bond:         HYG, JNK, USHY
-Long Government:         TLT, VGLT, SPTL
-EM Bond:                 EMB, VWOB, PCY
-Large Growth:            QQQ, VUG, IWF, SCHG
-Large Blend:             SPY, VOO, IVV, VTI
-Commodities:             GLD, IAU, SLV, DBC
-China Region:            KWEB, FXI, MCHI
-Leveraged Bull:          TQQQ, UPRO, SOXL, JNUG
-Leveraged Bear:          SQQQ, SPXU, SOXS, JDST
-Derivative Income:       JEPI, JEPQ, QYLD
-Large Value/Dividend:    SCHD, VYM, DVY, HDV
-```
-
----
-
-## Bid-Ask Spread as a Reality Check
-
-A premium/discount that is smaller than the bid-ask spread is not economically meaningful — it's just the cost of trading. Always compare:
-
-```
-If |Premium%| < Bid-Ask Spread%:
-    → The premium/discount is within market microstructure noise
-    → Not actionable
-
-If |Premium%| > Bid-Ask Spread%:
-    → The premium/discount represents a real deviation from NAV
-    → Worth investigating further
-```
+For peer groups by category, use `CATEGORY_PEERS` in `SKILL.md`.
 
 ---
 
@@ -183,7 +136,4 @@ If |Premium%| > Bid-Ask Spread%:
 For historical premium/discount analysis, users would need:
 - **ETF issuer websites**: iShares, Vanguard, SPDR publish historical premium/discount data for their funds
 - **Bloomberg Terminal**: Gold standard for historical NAV time series
-- **SEC N-PORT filings**: Contain NAV data but lag by ~60 days
 - **SSGA website**: Publishes daily premium/discount history with downloadable Excel files for SPDR ETFs
-
-The skill focuses on **current snapshot** analysis since yfinance provides only the most recent NAV.

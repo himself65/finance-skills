@@ -22,15 +22,15 @@ This skill researches a SaaS company's funding history and computes ARR-based va
 
 ## Known benchmarks
 
-`references/benchmarks.md` holds dated reference data: private-market median ARR multiples by period, public SaaS drawdowns from the April 2026 software selloff, and comparables for Vercel, WorkOS, Netlify, Fastly, Stripe, and HashiCorp with compression percentages and primary causes. Refresh it when the snapshot goes stale.
+`references/benchmarks.md` holds dated reference data: public, private M&A, and venture-round SaaS multiples with sources, public SaaS drawdowns in the 2026 software selloff, and round pairs for Vercel, WorkOS, Miro, Stripe, and HashiCorp. Refresh it when the snapshot goes stale.
 
 ## Reference files
 
-- `references/benchmarks.md` — Dated private-market ARR multiples, April 2026 public SaaS drawdowns, and known round-pair comparables
+- `references/benchmarks.md` — Dated SaaS multiples, 2026 public SaaS drawdowns, and known round-pair comparables
 
 ## Platform
 
-Works on **All** platforms (Claude.ai, Claude Code, and other supported agents). Uses web search for data gathering and the Visualizer tool for inline charts.
+Works on **All** platforms (Claude.ai, Claude Code, and other supported agents). Uses web search for data gathering. Charts render inline where the host supports it; otherwise the skill falls back to tables.
 
 ## Setup
 

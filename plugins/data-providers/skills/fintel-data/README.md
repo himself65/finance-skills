@@ -15,7 +15,8 @@ Fintel's signature datasets are the ones most other providers lack: short intere
 - Fails-to-deliver (FTD) records
 - Institutional owners, 13F holders, "who owns X"
 - Insider buying/selling, Form 3/4/5 transactions
-- Analyst price targets, buy/hold/sell ratings, revenue/EPS forecasts
+- Analyst price targets, buy/hold/sell ratings, revenue/EPS estimates
+- Options max pain, gamma exposure, implied volatility, and flow (US)
 - Dividend and earnings history, earnings/dividend calendars
 - EOD price bars, last trade price with 52-week stats
 - Security lookup by ticker, CUSIP, ISIN, or FIGI
@@ -52,4 +53,4 @@ claude mcp add --transport http fintel https://mcp.fintel.io/mcp --header "X-API
 
 | File | Description |
 |---|---|
-| `references/api-reference.md` | Full REST endpoint reference — all GET endpoints with parameters, defaults, limits, error semantics, MCP tool-name mapping, and curl examples |
+| `references/api-reference.md` | REST endpoint reference — the main GET endpoints with parameters, defaults, limits, error semantics, MCP tool-name mapping, and curl examples |

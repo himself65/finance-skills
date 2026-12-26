@@ -1,6 +1,8 @@
 # Chart.js Reference
 
-Extracted from Claude's actual `visualize:read_me` guidelines.
+Checked against the host's `read_me` (`chart` module) on 2026-12-26. When `read_me` is available, its text wins over this file.
+
+Contents: Basic setup · Rules · Number formatting · Legends · Dashboard layout · ERD / database schemas (mermaid.js)
 
 ---
 
@@ -8,18 +10,15 @@ Extracted from Claude's actual `visualize:read_me` guidelines.
 
 ```html
 <div style="position: relative; width: 100%; height: 300px;">
-  <canvas id="myChart"></canvas>
+  <canvas id="myChart" role="img" aria-label="Bar chart of quarterly revenue: Q1 12, Q2 19, Q3 8, Q4 15"></canvas>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.1/chart.umd.js" onload="initChart()"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.1/chart.umd.js"></script>
 <script>
-  function initChart() {
-    new Chart(document.getElementById('myChart'), {
-      type: 'bar',
-      data: { labels: ['Q1','Q2','Q3','Q4'], datasets: [{ label: 'Revenue', data: [12,19,8,15] }] },
-      options: { responsive: true, maintainAspectRatio: false }
-    });
-  }
-  if (window.Chart) initChart();
+  new Chart(document.getElementById('myChart'), {
+    type: 'bar',
+    data: { labels: ['Q1','Q2','Q3','Q4'], datasets: [{ label: 'Revenue', data: [12,19,8,15] }] },
+    options: { responsive: true, maintainAspectRatio: false }
+  });
 </script>
 ```
 
@@ -37,14 +36,14 @@ Extracted from Claude's actual `visualize:read_me` guidelines.
 ### Script Load Ordering
 - Load UMD build via `<script src="https://cdnjs.cloudflare.com/ajax/libs/...">` — sets `window.Chart` global
 - Follow with plain `<script>` (no `type="module"`)
-- CDN scripts may not be loaded when the next `<script>` runs (especially during streaming)
-- **Always use `onload="initChart()"` on the CDN script tag**
-- Define your chart init in a named function
-- Add `if (window.Chart) initChart();` as fallback at end of inline script
-- This guarantees charts render regardless of load order
+- The host runs scripts in document order after streaming, as a browser does, so the library tag only has to come first. An `onload="init()"` attribute is unnecessary: it fires before the inline script has defined `init` and logs a ReferenceError
 
 ### Canvas and CSS Variables
-- Canvas cannot resolve CSS variables. Use hardcoded hex or Chart.js defaults
+- Canvas cannot resolve CSS variables. Use hardcoded hex for series, and read text colors once with `getComputedStyle(document.documentElement).getPropertyValue('--text-secondary')`
+- Series colors in fixed order (light / dark): blue #257de0 / #338ced, orange #f47230 / #e76624, aqua #00b894 / #00a888, yellow #f2a600 / #d28e05, magenta #ee7fac / #e24d8b, green #008a17 / #0aac23. Pair color with a dash pattern, marker, or direct label
+- Set gridline and tick colors explicitly (gridlines #e7e7e7 light / #303030 dark): the Chart.js default gridline nearly disappears on a dark page
+- Give every `<canvas>` `role="img"` and an `aria-label` with the key numbers, updated when the data changes
+- Use one y-axis per chart; two scales mean two charts or an indexed series
 - Multiple charts: use unique IDs (`myChart1`, `myChart2`). Each gets its own canvas+div pair
 
 ### Scale Padding
@@ -78,12 +77,12 @@ plugins: { legend: { display: false } }
 ```
 
 ```html
-<div style="display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 8px; font-size: 12px; color: var(--color-text-secondary);">
+<div style="display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 8px; font-size: 12px; color: var(--text-secondary);">
   <span style="display: flex; align-items: center; gap: 4px;">
-    <span style="width: 10px; height: 10px; border-radius: 2px; background: #3266ad;"></span>Chrome 65%
+    <span style="width: 10px; height: 10px; border-radius: 2px; background: #257de0;"></span>Chrome 65%
   </span>
   <span style="display: flex; align-items: center; gap: 4px;">
-    <span style="width: 10px; height: 10px; border-radius: 2px; background: #73726c;"></span>Safari 18%
+    <span style="width: 10px; height: 10px; border-radius: 2px; background: #f47230;"></span>Safari 18%
   </span>
 </div>
 ```
@@ -98,13 +97,13 @@ Wrap summary numbers in metric cards above the chart:
 
 ```html
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 1rem;">
-  <div style="background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 1rem;">
-    <div style="font-size: 13px; color: var(--color-text-secondary);">Revenue</div>
+  <div style="background: var(--bg-neutral); border-radius: var(--radius); padding: 1rem;">
+    <div style="font-size: 13px; color: var(--text-secondary);">Revenue</div>
     <div style="font-size: 24px; font-weight: 500;">$2.4M</div>
   </div>
-  <div style="background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 1rem;">
-    <div style="font-size: 13px; color: var(--color-text-secondary);">Growth</div>
-    <div style="font-size: 24px; font-weight: 500; color: var(--color-text-success);">+12%</div>
+  <div style="background: var(--bg-neutral); border-radius: var(--radius); padding: 1rem;">
+    <div style="font-size: 13px; color: var(--text-secondary);">Growth</div>
+    <div style="font-size: 24px; font-weight: 500; color: var(--text-success);">+12%</div>
   </div>
 </div>
 
@@ -130,8 +129,9 @@ Use mermaid.js `erDiagram`, not Chart.js or SVG:
 </style>
 <div id="erd"></div>
 <script type="module">
-import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
-const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.esm.min.mjs';
+const mode = document.documentElement.dataset.mode;
+const dark = mode ? mode === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
 await document.fonts.ready;
 mermaid.initialize({
   startOnLoad: false,
@@ -139,6 +139,9 @@ mermaid.initialize({
   themeVariables: {
     darkMode: dark,
     fontSize: '13px',
+    mainBkg: dark ? '#3d3d3a' : '#efefef',
+    nodeBkg: dark ? '#3d3d3a' : '#efefef',
+    edgeLabelBackground: dark ? '#3d3d3a' : '#efefef',
     lineColor: dark ? '#9c9a92' : '#73726c',
     textColor: dark ? '#c2c0b6' : '#3d3d3a',
   },

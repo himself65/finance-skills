@@ -1,8 +1,10 @@
 # Position Sizing, Stop Loss & Pyramiding
 
-This is the most critical part of the entire SEPA system. Minervini: "Not losing big is the only prerequisite for winning big." You cannot control how much a stock goes up, but you can fully control how much you lose.
+Contents: Position Size Formula · Stop Loss Three-Phase Evolution · Iron Rules · Pyramiding (Adding to Winners) · Handling Losing Trades
 
-**Key insight**: Minervini discovered that if he had tightened his stop from 15% to 10% early in his career, a losing account would have been profitable (+72%). This discovery made the 7-8% stop loss a sacred, inviolable rule.
+This is the most critical part of the entire SEPA system. You cannot control how much a stock goes up, but you can fully control how much you lose.
+
+**Key insight**: Minervini's "loss adjustment exercise" replays past trades with every loss capped at 10%. In his own record that turned a losing stretch into a large gain. Users with a trade log can run the same test in code.
 
 ## Position Size Formula
 
@@ -21,7 +23,8 @@ Shares = (Account Value × Risk Per Trade %) ÷ (Entry Price − Stop Price)
 5. **Stop price**: $46.50 (exit immediately if touched)
 6. **Target 1**: $50 × 1.08 = $54.00 (+8%, sell half)
 7. **Target 2**: $50 × 1.15 = $57.50 (+15%, sell another 25%)
-8. **Reward/Risk** (to target 2): ($57.50 − $50) / ($50 − $46.50) = 7.5 / 3.5 ≈ **2.14:1** (meets minimum)
+8. **Reward/Risk** to target 2 = 7.5 / 3.5 ≈ **2.14:1**. Blended across exits (half at +8%, the rest at +15%) = 5.75 / 3.5 ≈ **1.64:1**; the trailing 25% has to run past +15% to do better
+9. **Cap**: at most 15% of the account in one position (10% for less than top-grade setups). At 2% risk and a 7% stop the formula alone gives 28.6%
 
 ## Stop Loss Three-Phase Evolution
 
@@ -36,8 +39,7 @@ Shares = (Account Value × Risk Per Trade %) ÷ (Entry Price − Stop Price)
 
 - Sell half the position to lock in profit
 - Move stop loss from −7% up to the **entry price (breakeven)**
-- After this point, this trade cannot lose money — capital is safe
-- The remaining half is now a "free trade" — playing with house money
+- The sold half's gain covers a small slip on the rest, but a gap through the stop can still cost more than planned
 
 ### Phase 3: Trailing Stop (At +15% Profit)
 
@@ -78,21 +80,14 @@ Pyramiding = adding to a winning position with decreasing size. This is the oppo
 | 1st (Main) | VCP breakout at pivot | 50% of target | $50.00 | 100 | $5,000 |
 | 2nd (Add) | +8%, pullback to 20MA | 30% of target | $54.00 | 60 | $3,240 |
 | 3rd (Add) | Next base breakout | 20% of target | $58.00 | 35 | $2,030 |
-| **Total** | — | 100% | Avg ≈ $53.20 | 195 | $10,270 |
+| **Total** | — | 100% | Avg ≈ $52.67 | 195 | $10,270 |
 
 ### Why Pyramiding Works
 
 - The largest position (100 shares) is at the lowest cost ($50) — minimum risk, maximum cushion
-- Even if tranches 2 and 3 both hit stops (combined loss ~$263), tranche 1's locked profit from the +8% partial sell ($400) covers the loss
+- If tranches 2 and 3 both hit 7% stops, they lose about $369 ($227 + $142). Tranche 1 is up only $400 at $54, so raise its stop as you add: left at breakeven, the whole position still loses
+- Pyramiding replaces the sell-half-at-+8% rule. Doing both at the same price sells and buys the same shares; choose one plan before entry
 - You only add more money when the market proves you right — each addition has a new breakout signal confirming the trend
-
-### Why Averaging Down Fails
-
-- Each addition is at a lower price = the market is proving you wrong
-- "$60 → $40, that's down a lot, must be near the bottom" — then it goes to $20, then $5
-- "My average cost went from $60 to $52" is an illusion — your real total loss is expanding exponentially
-- You're doubling down on a failed thesis
-- This is the single fastest way to destroy a trading account
 
 ## Handling Losing Trades
 
@@ -112,12 +107,8 @@ SEPA wins only ~50-55% of the time. Nearly half of all trades lose money. This i
 - If recent breakouts are frequently failing, check the market first: indices below MAs? Breadth deteriorating?
 - If the market environment has changed, pause trading and wait for improvement rather than forcing more trades
 
-### The Casino Analogy
+### Why Payoff Size Matters More Than Win Rate
 
-A casino doesn't win every hand — it wins through mathematical edge (favorable odds) over thousands of hands. SEPA works the same way:
-- Win trades average +15-30%
-- Lose trades average −5-7%
-- Over 10 trades at 50% win rate: 5 × 15% − 5 × 6% = **+45% net**
-- A retail trader with 55% win rate but no discipline: 5.5 × 5% − 4.5 × 12% = **−26.5% net**
-
-The win rate matters less than the win/loss size ratio.
+Sums of per-trade returns over 10 trades, as a percentage of each position rather than of the account:
+- 50% win rate, +15% wins, −6% losses: 5 × 15 − 5 × 6 = **+45 points**, or about +6.4% of the account at 14.25% per position
+- 55% win rate, +5% wins, −12% losses: 5.5 × 5 − 4.5 × 12 = **−26.5 points**
