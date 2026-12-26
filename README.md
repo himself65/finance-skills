@@ -1,53 +1,76 @@
 # Finance Skills
 
+**Ask your AI agent about markets in plain English, and have it work from real data and established methods.**
+
+Finance Skills is a set of 24 skills for AI agents such as Claude Code and OpenAI Codex. A skill is a folder of instructions, and sometimes code, that your agent loads when your question calls for it. These teach it where to get market data, how to run an analysis correctly, and which data traps to avoid. You don't call an API or learn commands: install the skills, then ask.
+
+![Payoff chart of an iron condor with max profit, max loss, breakevens, and sliders for strikes, volatility, and days to expiry](docs/images/options-payoff.png)
+
+*The `options-payoff` skill's chart, filled in with an example position: "Show the payoff of a 90/95/105/110 iron condor for a $1.50 credit, 30 days out, 20% IV, stock at $100."*
+
 > [!WARNING]
-> This project is for educational and informational purposes only. Nothing here constitutes financial advice. Always do your own research and consult a qualified financial advisor before making investment decisions.
+> For education and information only, not financial advice. The skills read and analyze data; they never place trades. Do your own research and consult a qualified advisor before investing.
 
-A collection of agent skills for financial analysis and trading, following the [Agent Skills](https://agentskills.io) open standard.
+## What you can ask
 
-**Visit [skills.himself65.com](https://skills.himself65.com/) for documentation, demos, and setup instructions.**
+| Ask your agent | Skill | What you get |
+|---|---|---|
+| "Is NVDA overvalued?" | [company-valuation](plugins/market-analysis/skills/company-valuation/) | A DCF and peer-multiple estimate of fair value, with bull, base, and bear cases |
+| "What should I watch in Apple's next earnings?" | [earnings-preview](plugins/market-analysis/skills/earnings-preview/) | Report date, consensus estimates, beat/miss record, and key things to watch |
+| "What else drops when AMD drops?" | [stock-correlation](plugins/market-analysis/skills/stock-correlation/) | The most correlated peers, with beta and behavior on bad days |
+| "Could I sell $2M of this small cap without moving the price?" | [stock-liquidity](plugins/market-analysis/skills/stock-liquidity/) | A liquidity grade and an estimate of price impact |
+| "Does TSLA pass Minervini's trend template?" | [sepa-strategy](plugins/market-analysis/skills/sepa-strategy/) | A check of each condition, the stage, and the setup |
+| "What is fintwit saying about oil?" | [twitter-reader](plugins/social-readers/skills/twitter-reader/) | A summary of recent posts, read through your own login |
+| "Which perps have the highest funding on Hyperliquid?" | [hyperliquid-reader](plugins/data-providers/skills/hyperliquid-reader/) | Live funding rates, compared with Binance and Bybit |
+| "Should I join this startup?" | [startup-analysis](plugins/startup-tools/skills/startup-analysis/) | Separate verdicts for an investor, a job applicant, and a founder |
 
-## Quick Start
+## Quick start
 
-### OpenAI Codex
-
-Add this repository as a native Codex marketplace, then install the groups you need:
-
-```bash
-codex plugin marketplace add himself65/finance-skills
-codex plugin add finance-market-analysis@finance-skills
-codex plugin add finance-data-providers@finance-skills
-```
-
-In the desktop app, select **Finance Skills** in the plugin directory after registering the marketplace. Restart or refresh the app if the source is not visible yet. Older clients without `codex plugin` can install individual skills with `npx skills add himself65/finance-skills -a codex`.
-
-GitHub releases also provide one importable plugin ZIP per group, a complete local marketplace ZIP, and the existing individual skill ZIPs. See [Codex installation and release guide](docs/codex.md) for ZIP selection, requirements, and maintainer commands.
-
-### Plugin Groups (Claude Code, Cursor, and More)
+**1. Install.** For Claude Code, Cursor, and other agents:
 
 ```bash
 npx plugins add himself65/finance-skills
 ```
 
-The installer prompts you to select one or more plugin groups. To install every group non-interactively:
+Choose `finance-market-analysis` when prompted. It is the best place to start: it needs no account or API key. Add other groups whenever you want them.
+
+For OpenAI Codex:
 
 ```bash
-npx plugins add himself65/finance-skills --yes
+codex plugin marketplace add himself65/finance-skills
+codex plugin add finance-market-analysis@finance-skills
 ```
 
-### Individual Skills
+**2. Ask.** Start a new session and try:
 
-```bash
-npx skills add himself65/finance-skills --skill yfinance-data
-```
+> What does the street expect from Apple's next earnings report?
 
-### Other Agents
+Your agent picks the skill by itself. The first run may install the `yfinance` Python package.
 
-```bash
-npx skills add himself65/finance-skills -a <agent-name>
-```
+<details>
+<summary>Other ways to install</summary>
 
-## Available Skills
+- Every group, without prompts: `npx plugins add himself65/finance-skills --yes`
+- One skill: `npx skills add himself65/finance-skills --skill yfinance-data`
+- Another agent: `npx skills add himself65/finance-skills -a <agent-name>`
+- ZIP files: each [release](https://github.com/himself65/finance-skills/releases/latest) has one ZIP per group and per skill
+- Codex desktop app, ZIP imports, and older Codex clients: see the [Codex guide](docs/codex.md)
+
+</details>
+
+## What you need
+
+Most skills run commands and fetch live data, so they need an agent with shell and network access, such as Claude Code or Codex. Most do not work on Claude.ai, whose sandbox restricts network access.
+
+| Group | Good for | Requires |
+|---|---|---|
+| [Market analysis](#market-analysis-finance-market-analysis) | Valuation, earnings, options, ETFs, correlation, liquidity | Python 3.10+. Free Yahoo Finance data, no key |
+| [Social readers](#social-readers-finance-social-readers) | Reading Twitter/X, LinkedIn, Discord, Telegram, Reddit, and more | Depends on the source: usually Node.js, a command-line tool, and your own login. YC data needs none of these |
+| [Data providers](#data-providers-finance-data-providers) | Sentiment, short interest, TradingView, Hyperliquid, Strait of Hormuz | Adanos and Fintel need API keys, and Fintel is paid. TradingView needs its macOS app. Hyperliquid needs Node.js. Hormuz needs no key |
+| [Startup tools](#startup-tools-finance-startup-tools) | Judging a startup as an investor, employee, or founder | Web search |
+| [UI tools](#ui-tools-finance-ui-tools) | Charts, diagrams, and interactive explainers | Nothing extra. Also works on Claude.ai |
+
+## All skills
 
 ### Market Analysis (`finance-market-analysis`)
 
@@ -110,7 +133,7 @@ Generative UI design system for interactive HTML/SVG widgets, using the host's r
 
 ## Contributing
 
-Contributor instructions for coding agents live in [`AGENTS.md`](AGENTS.md); `CLAUDE.md` imports it.
+Contributions are welcome. [`AGENTS.md`](AGENTS.md) covers the repository layout, how to write a skill, and the checks CI runs; coding agents read the same file. The skills follow the [Agent Skills](https://agentskills.io) open standard.
 
 ## License
 
