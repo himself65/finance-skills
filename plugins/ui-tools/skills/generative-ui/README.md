@@ -1,10 +1,10 @@
 # generative-ui
 
-Design system and guidelines for Claude's built-in generative UI — the `show_widget` tool that renders interactive HTML/SVG widgets inline in claude.ai conversations.
+Guidelines and a page shell for interactive HTML/SVG visuals that work both in Claude's built-in `show_widget` renderer and as standalone HTML files (Codex, Claude Code in a terminal).
 
 ## What it does
 
-Provides the complete Anthropic "Imagine" design system so Claude produces high-quality widgets without needing to call `read_me` first. Covers:
+Where the host has a `read_me` tool, the skill calls it and follows it, because that contract changes (variable names, CDN allowlist). Elsewhere it supplies a dated snapshot of the same tokens. Covers:
 
 - **Charts** — Chart.js line, bar, area charts with interactive controls
 - **Diagrams** — SVG flowcharts, structural diagrams, illustrative diagrams
@@ -28,7 +28,7 @@ Provides the complete Anthropic "Imagine" design system so Claude produces high-
 
 ## Platform
 
-Works on **Claude.ai** with its built-in `show_widget` tool, and **OpenAI Codex** with an available visualization tool or a standalone HTML file. Standalone output includes its own styles and chart dependencies; chat-only `sendPrompt` actions are omitted when no bridge is available.
+Works on **Claude.ai** and the Claude desktop app with the built-in `show_widget` tool, and **OpenAI Codex** with an available visualization tool or a standalone HTML file. Standalone output includes its own styles and chart dependencies; chat-only `sendPrompt` actions are omitted when no bridge is available.
 
 ## Setup
 
@@ -44,6 +44,7 @@ See the [main README](../../../../README.md) for more installation options.
 
 ## Reference files
 
+- `assets/standalone.html` — Page shell defining the host's CSS variables, SVG classes, and arrow marker for light and dark mode
 - `references/design_system.md` — Complete color palette, CSS variables, UI component patterns, metric cards, layout rules
 - `references/svg_and_diagrams.md` — SVG viewBox setup, font calibration, pre-built classes, diagram patterns with examples
 - `references/chart_js.md` — Chart.js configuration, script load ordering, canvas sizing, legend patterns, dashboard layout

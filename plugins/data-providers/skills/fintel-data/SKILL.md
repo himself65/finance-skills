@@ -30,8 +30,8 @@ Fintel exposes two surfaces backed by the same data contract:
 | **MCP** | `https://mcp.fintel.io/mcp` | `X-API-KEY` header | MCP-native clients, tool auto-discovery |
 
 Both require a Fintel API key. **This skill is read-only** — only call
-GET endpoints. The API also exposes write endpoints (create/delete stock
-lists, alert subscriptions, teams); do not call them.
+GET endpoints. The API also exposes write endpoints (stock lists, alerts,
+saved screens, research theses, portfolio connections); do not call them.
 
 ---
 
@@ -83,27 +83,30 @@ curl -s -H "X-API-KEY: $FINTEL_API_KEY" "https://api.fintel.io/v1/identifiers/is
 
 | User wants | Endpoint | Notes |
 |---|---|---|
-| Short interest, days to cover | `/v1/securities/{country}/{symbol}/short-interest` | Trailing year, NYSE/NASDAQ-reported. Limited availability — must be enabled per account; 403 means not entitled |
-| Borrow rate, cost to borrow, shares available | `/v1/securities/{country}/{symbol}/borrow-rate` | Latest securities-lending fee rate, rebate rate, shares available |
-| Daily short volume | `/v1/securities/{country}/{symbol}/short-volume` | Trailing year: short, short-exempt, total volume |
-| Fails-to-deliver / FTD | `/v1/securities/{country}/{symbol}/fails-to-deliver` | Trailing-year SEC FTD records (US only) |
-| Institutional owners / 13F holders | `/v1/securities/{country}/{symbol}/owners` | Current SEC 13F-derived holders |
+| Short interest, days to cover | `/v1/securities/{country}/{symbol}/short-interest` | Exchange-reported. Returns only the latest settlement unless `limit` is set (max 90). Must be enabled per account; 403 means not entitled |
+| Borrow rate, cost to borrow, shares available | `/v1/securities/{country}/{symbol}/borrow-rate` | Latest fee rate, rebate rate, shares available. One lender inventory, not the whole market |
+| Daily short volume | `/v1/securities/{country}/{symbol}/short-volume` | Latest observation unless `limit` is set (max 90); covers the trailing month, one row per venue |
+| Fails-to-deliver / FTD | `/v1/securities/{country}/{symbol}/fails-to-deliver` | US only. Latest observation unless `limit` is set (max 90); covers the trailing year |
+| Institutional owners / 13F holders | `/v1/securities/{country}/{symbol}/owners` | 13F and N-PORT positions. 10 per page by default, `limit` up to 500, then `cursor` |
 | Insider transactions / Form 4 | `/v1/securities/{country}/{symbol}/insiders` | SEC Form 3/4/5-derived; `count` param |
-| Analyst price targets | `/v1/securities/{country}/{symbol}/price-targets` | High, low, mean, median |
+| Analyst price targets | `/v1/securities/{country}/{symbol}/price-targets` | High, low, mean, median; 12 observations by default |
 | Analyst buy/hold/sell ratings | `/v1/securities/{country}/{symbol}/analyst-ratings` | Aggregated recommendations |
-| Revenue / EPS forecasts | `/v1/securities/{country}/{symbol}/forecast` | Aggregated analyst estimates |
+| Revenue / EPS estimates | `/v1/securities/{country}/{symbol}/analyst-estimates` | By fiscal period; four per metric and frequency by default. `/forecast` is not this: it returns sentiment and one-year revenue growth |
+| Income, balance sheet, cash flow | `/v1/securities/{country}/{symbol}/financial-statements/{kind}` | `kind`: income, balance, cash_flow; `period`: annual, quarterly, ttm |
 | EOD price history | `/v1/securities/{country}/{symbol}/eod` | `period`: 1m, 3m, 6m, 1y (default), 2y, 3y, 5y, all |
-| Latest price + derived stats | `/v1/securities/{country}/{symbol}/last-price` | 52w high/low, WTD/MTD/YTD change; falls back to EOD close with `meta.warnings=["quote_stale"]` |
-| Dividend history | `/v1/securities/{country}/{symbol}/dividends` | |
-| Earnings history and surprises | `/v1/securities/{country}/{symbol}/earnings` | |
+| Latest price + derived stats | `/v1/securities/{country}/{symbol}/last-price` | 52w high/low, WTD/MTD/YTD change. `as_of` is the time of the trade; outside a live feed this is the last EOD close |
+| Dividend history | `/v1/securities/{country}/{symbol}/dividends` | Eight events by default; `limit`, `offset` |
+| Earnings history and surprises | `/v1/securities/{country}/{symbol}/earnings` | Eight events by default; `limit`, `offset` |
 | Upcoming earnings (one stock / market-wide) | `/v1/securities/{country}/{symbol}/calendar/earnings` or `/v1/calendar/earnings` | `from`/`to` ISO dates, default today +7d, max 90d window |
 | Upcoming dividends (one stock / market-wide) | `/v1/securities/{country}/{symbol}/calendar/dividends` or `/v1/calendar/dividends` | Same window rules |
 | A specific fundamental metric | `/v1/securities/{country}/{symbol}/data-points/{key}` | Discover keys via `/v1/data-definitions?query=...` |
-| Top/bottom ranked stocks | `/v1/leaderboards` then `/v1/leaderboards/{key}/entries` | 503 not_available means retry later; `meta.status="beta"` means stub data |
+| Options max pain, gamma exposure, IV, flow | `/v1/securities/{country}/{symbol}/options/...` | US only; paths in the reference. Partly gated by the Options Flow plan |
+| Top squeeze candidates | `/v1/leaderboards/short-squeeze` | Also `/short-interest`, `/gainers`, `/losers`, `/volume`, `/market-cap`, `/dividend-yield` |
+| Other ranked lists | `/v1/leaderboards` then `/v1/leaderboards/{key}/entries` | 503 not_available means retry later |
 | Security profile, listings, identifier history | `/v1/securities/{country}/{symbol}` | |
 | User's watchlists | `/v1/stock-lists`, `/v1/stock-lists/{id}/items` | Also `/insiders`, `/owners`, `/filings` per list |
 | User's alerts | `/v1/alerts`, `/v1/alert-messages` | |
-| Account / entitlements | `/v1/account` | |
+| Account, credits left | `/v1/account`, `/v1/billing/status` | The billing call is free |
 
 Full parameter details, country/exchange discovery endpoints, and more
 curl examples: read `references/api-reference.md`.
@@ -114,15 +117,19 @@ curl examples: read `references/api-reference.md`.
 
 ```bash
 curl -s -H "X-API-KEY: $FINTEL_API_KEY" \
-  "https://api.fintel.io/v1/securities/us/AAPL/short-volume" | python3 -m json.tool
+  "https://api.fintel.io/v1/securities/us/AAPL/short-volume?limit=90" | python3 -m json.tool
 ```
+
+- **Set `limit` for any trend question.** Short interest, short volume, and
+  FTD return a single observation by default.
 
 - Success responses are JSON; some carry a `meta` object (warnings,
   freshness, status). Surface `meta.warnings` to the user when present.
-- Errors return `{"error": {"code": "...", "message": "..."}}` — e.g.
-  `unauthorized` (bad/missing key), `403` (dataset not enabled for the
-  account, common for short-interest), `503 not_available` (ranking
-  service down — retry later, don't treat as empty data).
+- Errors return `{"error": {"code": "...", "message": "..."}}`: 401
+  `unauthorized` (bad or missing key), 403 `not_entitled` (dataset or plan
+  not enabled for the account), 429 `quota_exceeded` (credits or the key's
+  limit used up; `error.billing_recovery` says which, and retrying does not
+  help), 503 `not_available` (retry later; not empty data).
 - Usage is metered per account — batch thoughtfully; don't poll.
 
 ---
@@ -148,13 +155,17 @@ access is restricted (note: neither works on Claude.ai's sandbox).
 - Format numbers cleanly: prices to 2 decimals, percentages to 1-2
   decimals, share counts with commas or abbreviations (2.3M, 1.1B).
 - For short data: contextualize — short interest as % of float, days to
-  cover, borrow fee trend direction. High borrow fee + falling shares
+  cover, borrow fee. Keep the measures apart: short volume is a day's
+  trading activity, not open short interest, and its venue rows can overlap,
+  so do not add them up. FTD quantities are outstanding balances on a date,
+  not new fails, so do not sum them across dates or infer naked shorting.
+  Across a split, use the `split_adjusted_*` or `comparable_*` fields. High borrow fee + falling shares
   available is the classic squeeze setup; present the data, not a
   prediction.
 - For ownership/insiders: use tables (holder, shares, change, date).
   Distinguish buys from sells and option exercises in Form 4 data.
 - Note the data source: "Fintel" with dataset provenance (SEC 13F, Form
-  3/4/5, NYSE/NASDAQ short reports) when relevant.
+  3/4/5, NYSE/NASDAQ short reports) and the as-of or settlement date.
 - Never turn the data into a trading recommendation, price target, or
   squeeze call — present facts and let the user draw conclusions.
 
@@ -162,6 +173,6 @@ access is restricted (note: neither works on Claude.ai's sandbox).
 
 ## Reference Files
 
-- `references/api-reference.md` — full REST endpoint reference: all GET
+- `references/api-reference.md` — REST endpoint reference: the main GET
   endpoints with parameters, defaults, limits, error semantics, MCP tool
   name mapping, and curl examples.

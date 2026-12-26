@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeAlerts } from '../lib/alerts.js';
+import { normalizeAlerts, unwrapAlerts } from '../lib/alerts.js';
 
 test('normalizeAlerts — live shape: { s: "ok", r: [...] }', () => {
   // Captured from live pricealerts.tradingview.com/list_alerts
@@ -60,4 +60,20 @@ test('normalizeAlerts — handles bare array payload', () => {
   const rows = normalizeAlerts([{ id: 'a', symbol: 'NASDAQ:AAPL' }]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].symbol, 'NASDAQ:AAPL');
+});
+
+test('unwrapAlerts — HTTP-200 error envelopes throw instead of reading as empty', () => {
+  // Captured from live pricealerts.tradingview.com (December 2026)
+  assert.throws(
+    () => unwrapAlerts({ s: 'error', r: null, errmsg: 'error', err: { code: 'unauthorized' } }, '/list_alerts'),
+    /unauthorized.*log in/,
+  );
+  assert.throws(() => unwrapAlerts({ s: 'error', r: null, err: { code: 'no_such_endpoint' } }), /no_such_endpoint/);
+  const ok = { s: 'ok', r: [] };
+  assert.equal(unwrapAlerts(ok), ok);
+});
+
+test('normalizeAlerts — a creation time is not reported as a fire time', () => {
+  const [row] = normalizeAlerts([{ id: 1, created_at: '2026-01-01T00:00:00Z' }]);
+  assert.equal(row.fired_at, '');
 });

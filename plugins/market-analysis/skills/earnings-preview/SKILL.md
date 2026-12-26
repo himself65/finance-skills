@@ -29,14 +29,18 @@ Generates a pre-earnings briefing using Yahoo Finance data via [yfinance](https:
 !`python3 -c "exec('try:\n import yfinance\n print(\'yfinance \' + yfinance.__version__ + \' installed\')\nexcept Exception:\n print(\'YFINANCE_NOT_INSTALLED\')')"`
 ```
 
-If `YFINANCE_NOT_INSTALLED`, install it:
+If `YFINANCE_NOT_INSTALLED`, install it. If the version is older than 1.8.0, run the same command: earlier releases lack the EPS basis (`methodology`) that Step 2 relies on.
 
-```python
-import subprocess, sys
-subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "yfinance"])
+```bash
+python3 -m pip install -q -U yfinance
 ```
 
-If already installed, skip to the next step.
+If pip refuses with `externally-managed-environment` (Homebrew and most Linux system Pythons), use a virtual environment and run the scripts with its Python:
+
+```bash
+python3 -m venv "${TMPDIR:-/tmp}/yfinance-venv"
+"${TMPDIR:-/tmp}/yfinance-venv/bin/pip" install -q -U yfinance
+```
 
 ---
 
@@ -52,7 +56,7 @@ ticker = yf.Ticker("AAPL")  # replace with actual ticker
 # --- Core data ---
 info = ticker.info
 calendar = ticker.calendar
-earnings_dates = ticker.get_earnings_dates(limit=8)  # report timestamps; the upcoming one has no Reported EPS yet
+earnings_dates = ticker.get_earnings_dates(limit=8)  # report timestamps (US Eastern), newest first; None for funds
 hist = ticker.history(period="1mo")                  # recent price performance
 
 # --- Estimates ---
@@ -75,14 +79,18 @@ quarterly_cashflow = ticker.quarterly_cashflow
 
 | Data Source | Key Fields | Purpose |
 |---|---|---|
-| `calendar` | Earnings Date, Ex-Dividend Date | When earnings are and key dates |
-| `get_earnings_dates()` | Earnings Date (tz-aware timestamp), EPS Estimate, Reported EPS | Report timing: the upcoming row has no Reported EPS; a time at or after 16:00 ET means after the close, earlier times mean before the open |
-| `earnings_estimate` | avg, low, high, numberOfAnalysts, yearAgoEps, growth (for 0q, +1q, 0y, +1y) | Consensus EPS expectations |
+| `calendar` | Earnings Date, Is Earnings Date Estimate, Ex-Dividend Date | Key dates, and whether the company has confirmed the report date |
+| `get_earnings_dates()` | Earnings Date (tz-aware timestamp), EPS Estimate, Reported EPS | Report timing: the upcoming report is the earliest row later than now; for a US listing, a time at or after 16:00 ET means after the close, earlier times mean before the open |
+| `earnings_estimate` | avg, low, high, numberOfAnalysts, yearAgoEps, growth, methodology (for 0q, +1q, 0y, +1y) | Consensus EPS expectations |
 | `revenue_estimate` | avg, low, high, numberOfAnalysts, yearAgoRevenue, growth | Revenue expectations |
 | `earnings_history` | epsEstimate, epsActual, epsDifference, surprisePercent | Beat/miss track record (indexed by fiscal quarter-end, oldest first) |
 | `analyst_price_targets` | current, low, high, mean, median | Street price targets |
-| `recommendations` | Buy/Hold/Sell counts | Sentiment distribution |
-| `quarterly_income_stmt` | TotalRevenue, NetIncome, BasicEPS | Recent trajectory |
+| `recommendations` | strongBuy, buy, hold, sell, strongSell | Sentiment distribution; row 0 (`0m`) is the current month |
+| `quarterly_income_stmt` | `Total Revenue`, `Net Income`, `Diluted EPS` rows | Recent trajectory |
+
+A past-dated row that is newer than the last reported one but has no Reported EPS means that report is out, or due today, and Yahoo has not loaded it: tell the user, and don't preview it as upcoming.
+
+`methodology` is `gaap` or `normalized` and Yahoo's default differs by company. State the basis next to the EPS consensus, and don't compare it with statement EPS (always GAAP) when it is normalized.
 
 ---
 
@@ -90,8 +98,8 @@ quarterly_cashflow = ticker.quarterly_cashflow
 
 The briefing should let the user see the setup at a glance. Cover these five areas; if the data for one is missing, say so in a line rather than dropping it.
 
-1. **Date and context** — company, ticker, sector and industry; the report date and whether it lands before the open or after the close; current price with 1-week and 1-month performance; market cap.
-2. **Consensus estimates** — a table of this quarter's EPS and revenue consensus with low, high, analyst count, year-ago value, and expected growth. A high/low spread wider than about 20% of consensus signals unusual uncertainty; say so when you see it.
+1. **Date and context** — company, ticker, sector and industry; the report date and whether it lands before the open or after the close, marked as unconfirmed when `Is Earnings Date Estimate` is true (the time is then a placeholder too); current price with 1-week and 1-month performance; market cap.
+2. **Consensus estimates** — a table of this quarter's EPS and revenue consensus with low, high, analyst count, year-ago value, and expected growth. A high/low spread wider than about 15% of consensus signals unusual uncertainty; say so when you see it, unless consensus EPS is near zero, where the percentage means little.
 3. **Beat/miss track record** — the last four quarters of estimated vs actual EPS with surprise %, summarized as a beat count and average surprise.
 4. **Analyst sentiment** — the rating distribution (strong buy through strong sell) and the price-target range (low, mean, median, high), with the implied upside or downside from the mean target.
 5. **What to watch** — the few things the market will focus on in this print, chosen for this company and sector: revenue growth accelerating or decelerating, margins expanding or compressing, line items that moved sharply quarter over quarter, and segment trends where the data has them. This is the judgment part of the briefing.
@@ -102,12 +110,12 @@ The briefing should let the user see the setup at a glance. Cover these five are
 
 Open with the headline — the report date and a one-line read of the setup — then the five areas above, using tables where they help. Close with a short read of the overall setup drawn from the estimates, track record, and sentiment, framed as what the street expects rather than a recommendation.
 
-Include the caveats that apply: estimates can change until the report date, past beats don't guarantee future ones, Yahoo Finance consensus can lag real-time providers by a few hours, and this is not financial advice.
+Include the caveats that apply: estimates can change until the report date, past beats don't guarantee future ones, Yahoo Finance consensus can lag real-time providers, and this is not financial advice. If the user asks for a whisper number, say that Yahoo carries only the published consensus.
 
 ---
 
 ## Reference Files
 
-- `references/api_reference.md` — Detailed yfinance API reference for earnings and estimate methods
+- `references/api_reference.md` — Return shapes, units, and EPS-basis details for each source
 
-Read the reference file when you need exact method signatures or edge case handling.
+Read it when a column is missing, a number looks off, or the company is a bank, an ADR, or listed outside the US.

@@ -1,0 +1,181 @@
+<style>
+:root:not([data-mode]) { color-scheme: light dark; }
+#payoff { --pf-text: var(--text-primary, #1a1a1a); --pf-muted: var(--text-secondary, #666); --pf-card: var(--bg-neutral, #f1f1f1); font-family: var(--font-sans, system-ui, sans-serif); color: var(--pf-text); }
+@media (prefers-color-scheme: dark) { :root:not([data-mode]) #payoff { --pf-text: var(--text-primary, #efefef); --pf-muted: var(--text-secondary, #9c9c9c); --pf-card: var(--bg-neutral, #2a2a2a); } }
+#payoff .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 24px; margin-top: 12px; }
+#payoff .row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+#payoff .row label { min-width: 92px; color: var(--pf-muted); }
+#payoff .row input { flex: 1; min-width: 0; }
+#payoff .row output { min-width: 64px; text-align: right; font-weight: 500; }
+#payoff .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+#payoff .card { background: var(--pf-card); border-radius: 8px; padding: 12px; font-size: 13px; color: var(--pf-muted); }
+#payoff .card div { font-size: 20px; font-weight: 500; color: var(--pf-text); }
+</style>
+<div id="payoff">
+  <div class="cards">
+    <div class="card">Max profit<div id="pf-max"></div></div>
+    <div class="card">Max loss<div id="pf-min"></div></div>
+    <div class="card">Breakeven<div id="pf-be"></div></div>
+    <div class="card">P&amp;L now at spot<div id="pf-now"></div></div>
+  </div>
+  <p style="font-size:12px;color:var(--pf-muted);margin:12px 0 4px"><span style="color:#338ced">━</span> theoretical now &nbsp; <span style="color:#878787">╍</span> at <span id="pf-when"></span> &nbsp; <span style="color:#0aac23">┆</span> strikes &nbsp; <span style="color:#d28e05">┆</span> spot</p>
+  <div style="position:relative;height:320px"><canvas id="pf-chart" role="img"></canvas></div>
+  <div class="grid" id="pf-controls"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.1/chart.umd.js"></script>
+<script>
+const P = {
+  spot: 100, rate: 4.3, mult: 100, qty: 1,
+  entry: null,
+  stock: 0, basis: 0,
+  strikes: [95, 105],
+  expiries: [{ dte: 30, iv: 20 }],
+  legs: [
+    { type: 'call', qty: 1, k: 0, e: 0 },
+    { type: 'call', qty: -1, k: 1, e: 0 }
+  ]
+};
+
+// ENGINE START
+function normCDF(x) {
+  const z = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * z);
+  const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z);
+  return 0.5 * (1 + (x < 0 ? -erf : erf));
+}
+function bs(type, S, K, T, r, sigma) {
+  const w = type === 'call' ? 1 : -1;
+  const df = Math.exp(-r * Math.max(T, 0));
+  if (T <= 0 || sigma <= 0) return Math.max(w * (S - K * df), 0);
+  const sd = sigma * Math.sqrt(T);
+  const d1 = (Math.log(S / K) + (r + sigma * sigma / 2) * T) / sd;
+  return w * (S * normCDF(w * d1) - K * df * normCDF(w * (d1 - sd)));
+}
+function impliedVol(type, price, S, K, T, r) {
+  let lo = 0.001, hi = 5;
+  if (price <= bs(type, S, K, T, r, lo) || price >= bs(type, S, K, T, r, hi)) return null;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (bs(type, S, K, T, r, mid) < price) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+const nearDte = p => Math.min(...p.expiries.map(e => e.dte));
+function optionValue(p, S, daysForward) {
+  return p.legs.reduce((sum, l) => {
+    const e = p.expiries[l.e];
+    return sum + l.qty * bs(l.type, S, p.strikes[l.k], (e.dte - daysForward) / 365, p.rate / 100, e.iv / 100);
+  }, 0);
+}
+const pnl = (p, S, daysForward) =>
+  (optionValue(p, S, daysForward) - p.entry + p.stock * (S - p.basis)) * p.mult * p.qty;
+const pnlNow = (p, S) => pnl(p, S, 0);
+const pnlExpiry = (p, S) => pnl(p, S, nearDte(p));
+function stats(p) {
+  const top = 4 * Math.max(...p.strikes, p.spot);
+  const xs = [...new Set([...p.strikes, ...Array.from({ length: 4001 }, (_, i) => top * i / 4000)])].sort((a, b) => a - b);
+  const ys = xs.map(x => pnlExpiry(p, x));
+  const slope = p.stock + p.legs.reduce((s, l) => s + (l.type === 'call' ? l.qty : 0), 0);
+  const breakevens = [];
+  for (let i = 1; i < xs.length; i++) {
+    if (ys[i] === 0 && (ys[i - 1] !== 0 || (i + 1 < ys.length && ys[i + 1] !== 0))) breakevens.push(xs[i]);
+    if (ys[i - 1] * ys[i] >= 0) continue;
+    let a = xs[i - 1], b = xs[i];
+    for (let j = 0; j < 50; j++) {
+      const m = (a + b) / 2;
+      if (pnlExpiry(p, m) * ys[i - 1] > 0) a = m; else b = m;
+    }
+    breakevens.push((a + b) / 2);
+  }
+  return { max: slope > 0 ? Infinity : Math.max(...ys), min: slope < 0 ? -Infinity : Math.min(...ys), breakevens };
+}
+// ENGINE END
+
+if (P.entry === null) P.entry = optionValue(P, P.spot, 0);
+const $ = id => document.getElementById(id);
+const usd = v => Number.isFinite(v) ? (v < 0 ? '-$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US') : 'Unlimited';
+const fix = d => v => v.toFixed(d);
+const priceStep = P.spot >= 1000 ? 5 : P.spot >= 50 ? 0.5 : 0.05;
+const lo = Math.floor(Math.min(...P.strikes, P.spot) * 0.8 / priceStep) * priceStep, hi = Math.max(...P.strikes, P.spot) * 1.2;
+
+function slider(name, get, set, min, max, step, show) {
+  const id = 'pf-' + name.replace(/\W/g, '');
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = `<label for="${id}">${name}</label><input type="range" id="${id}"><output id="${id}-o"></output>`;
+  $('pf-controls').append(row);
+  const input = $(id);
+  Object.assign(input, { min, max, step });
+  input.value = get();
+  $(id + '-o').textContent = show(get());
+  input.addEventListener('input', () => {
+    set(+input.value);
+    $(id + '-o').textContent = show(+input.value);
+    draw();
+  });
+}
+const many = P.expiries.length > 1;
+slider('Spot', () => P.spot, v => P.spot = v, lo, hi, 'any', fix(2));
+P.strikes.forEach((_, i) => slider('Strike K' + (i + 1), () => P.strikes[i], v => P.strikes[i] = v, lo, hi, priceStep, fix(2)));
+const entrySpan = Math.max(Math.abs(P.entry) * 2, P.spot * 0.02);
+slider(P.entry < 0 ? 'Net entry (credit −)' : 'Net entry (debit +)', () => P.entry, v => P.entry = v, P.entry - entrySpan, P.entry + entrySpan, 'any', fix(2));
+P.expiries.forEach((e, i) => {
+  const tag = many ? ' exp ' + (i + 1) : '';
+  slider('DTE' + tag, () => e.dte, v => e.dte = v, 0, Math.max(90, e.dte * 1.5), 1, fix(0));
+  slider('IV %' + tag, () => e.iv, v => e.iv = v, 1, Math.max(80, e.iv * 1.5), 0.5, fix(1));
+});
+slider('Rate %', () => P.rate, v => P.rate = v, 0, 8, 0.05, fix(2));
+slider('Quantity', () => P.qty, v => P.qty = v, 1, Math.max(20, P.qty * 2), 1, fix(0));
+slider('Multiplier', () => P.mult, v => P.mult = v, 1, Math.max(100, P.mult), 1, fix(0));
+
+const guides = {
+  id: 'guides',
+  afterDatasetsDraw({ ctx, chartArea: a, scales: { x } }) {
+    const line = (v, color) => {
+      const px = x.getPixelForValue(v);
+      if (px < a.left || px > a.right) return;
+      ctx.save();
+      ctx.strokeStyle = color; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke();
+      ctx.restore();
+    };
+    P.strikes.forEach(k => line(k, '#0aac23'));
+    line(P.spot, '#d28e05');
+  }
+};
+const chart = new Chart($('pf-chart'), {
+  type: 'line',
+  data: { datasets: [
+    { label: 'Theoretical now', borderColor: '#338ced', borderWidth: 2, pointRadius: 0, data: [] },
+    { label: 'At expiry', borderColor: '#878787', borderDash: [10, 5], borderWidth: 2, pointRadius: 0, data: [],
+      fill: { target: { value: 0 }, above: 'rgba(10,172,35,0.1)', below: 'rgba(220,60,61,0.1)' } }
+  ] },
+  options: {
+    animation: false, responsive: true, maintainAspectRatio: false, parsing: false,
+    interaction: { mode: 'index', intersect: false },
+    scales: {
+      x: { type: 'linear', min: lo, max: hi, ticks: { color: '#878787' }, grid: { display: false } },
+      y: { ticks: { color: '#878787', callback: usd }, grid: { color: 'rgba(128,128,128,0.2)' } }
+    },
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { title: i => 'Price ' + i[0].parsed.x.toFixed(2), label: i => i.dataset.label + ': ' + usd(i.parsed.y) } }
+    }
+  },
+  plugins: [guides]
+});
+function draw() {
+  const xs = [...P.strikes, ...Array.from({ length: 301 }, (_, i) => lo + (hi - lo) * i / 300)].sort((a, b) => a - b);
+  chart.data.datasets[0].data = xs.map(x => ({ x, y: pnlNow(P, x) }));
+  chart.data.datasets[1].data = xs.map(x => ({ x, y: pnlExpiry(P, x) }));
+  chart.data.datasets[1].label = many ? 'At near expiry' : 'At expiry';
+  chart.update();
+  const s = stats(P);
+  $('pf-max').textContent = usd(s.max);
+  $('pf-min').textContent = usd(s.min);
+  $('pf-be').textContent = s.breakevens.map(b => b.toFixed(2)).join(' / ') || 'None';
+  $('pf-now').textContent = usd(pnlNow(P, P.spot));
+  $('pf-when').textContent = many ? 'near expiry (later legs at model value)' : 'expiry';
+  $('pf-chart').setAttribute('aria-label', `Payoff chart: max profit ${usd(s.max)}, max loss ${usd(s.min)}, breakeven ${$('pf-be').textContent}, P&L now ${$('pf-now').textContent}`);
+}
+draw();
+</script>

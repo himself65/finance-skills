@@ -24,7 +24,7 @@ Each perspective surfaces insights the others miss. A company can be a great inv
 
 ## Step 1: Gather Information
 
-Before analyzing, collect as much public information as possible about the startup. Use web search, the company's website, Crunchbase data, press coverage, and any other available sources.
+Before analyzing, collect as much public information as possible about the startup. Use web search, the company's website, press coverage, and public databases. For US companies, SEC EDGAR Form D filings show amounts raised and dates for free, and often cover rounds that were never announced; Crunchbase and PitchBook are mostly behind logins.
 
 **Key data to gather:**
 
@@ -81,9 +81,9 @@ Core areas to assess:
 - **Unit economics** — CAC, LTV, margins, burn multiple, path to profitability
 - **Team** — Founder-market fit, technical depth, hiring ability
 - **Defensibility** — Moats (network effects, switching costs, data, brand, regulatory)
-- **Deal terms context** — Stage-appropriate valuation, comparable exits
+- **Deal terms context** — Stage-appropriate valuation, comparable exits (for how the ARR multiple moved between rounds, use the `saas-valuation-compression` skill if installed)
 
-Produce a clear **Investment Thesis** (bull case) and **Key Risks** (bear case). End with a verdict: Strong Pass / Lean Pass / Lean Invest / Strong Invest, with reasoning.
+Produce a clear **Investment Thesis** (bull case) and **Key Risks** (bear case). End with a verdict: Strong Pass / Lean Pass / Lean Invest / Strong Invest, with reasoning. "Pass" means decline.
 
 ### Job Applicant Analysis
 
@@ -105,7 +105,7 @@ Read `references/ceo-framework.md` for the full evaluation framework.
 
 Core areas to assess:
 - **Product-market fit** — Retention curves, organic growth, Sean Ellis test proxy
-- **Growth efficiency** — Burn multiple, CAC payback, magic number
+- **Growth efficiency** — Burn multiple, CAC payback, magic number (benchmarks are in `references/vc-framework.md`)
 - **Competitive position** — Moat strength, competitive dynamics, market share trajectory
 - **Organizational health** — Hiring pipeline, attrition, team capability gaps
 - **Fundraising readiness** — Metrics vs. benchmarks for next round, investor narrative
@@ -139,8 +139,6 @@ Scale each section to the evidence: where financials or other areas are opaque, 
 
 ## Reference Files
 
-- `references/vc-framework.md` — VC due diligence checklist with metrics, benchmarks, and red/green flags
-- `references/job-applicant-framework.md` — Job seeker evaluation framework with equity analysis and culture assessment
+- `references/vc-framework.md` — VC due diligence checklist with the shared metric benchmarks, dated round data, and red/green flags
+- `references/job-applicant-framework.md` — Job seeker evaluation framework with equity payout code, option tax traps, and culture assessment
 - `references/ceo-framework.md` — CEO self-assessment framework with operational metrics and strategic analysis
-
-Read these when you need the detailed criteria and benchmarks for each perspective.

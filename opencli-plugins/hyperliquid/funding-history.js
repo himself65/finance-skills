@@ -5,9 +5,11 @@
 
 import { cli, Strategy } from '@jackwener/opencli/registry';
 import { infoFetch } from './lib/api.js';
+import { resolveCoin } from './lib/coins.js';
 import { normalizeFundingHistory } from './lib/funding.js';
 
 const HOUR_MS = 3_600_000;
+const PAGE_SIZE = 500; // API cap per call, returned OLDEST first
 
 cli({
   site: 'hyperliquid',
@@ -17,17 +19,24 @@ cli({
   strategy: Strategy.PUBLIC,
   browser: false,
   args: [
-    { name: 'coin', required: true, help: 'Coin (e.g. BTC)' },
+    { name: 'coin', required: true, help: 'Perp coin (e.g. BTC, xyz:NVDA)' },
     { name: 'hours', type: 'int', default: 24, help: 'Lookback window in hours (default 24)' },
     { name: 'limit', type: 'int', help: 'Cap rows to the most recent N (omit for all in window)' },
   ],
   columns: ['coin', 'fundingRatePct', 'fundingAprPct', 'premiumPct', 'time'],
   func: async (args) => {
-    const coin = String(args.coin).toUpperCase().trim();
+    const coin = await resolveCoin(args.coin);
+    if (/^[@#]|\//.test(coin)) throw new Error('Funding exists only for perps, not spot pairs or outcome markets.');
     const hours = Math.max(1, Number(args.hours) || 24);
-    const startTime = Date.now() - hours * HOUR_MS;
+    let startTime = Date.now() - hours * HOUR_MS;
 
-    const rows = await infoFetch({ type: 'fundingHistory', coin, startTime });
+    const rows = [];
+    for (;;) {
+      const page = await infoFetch({ type: 'fundingHistory', coin, startTime });
+      rows.push(...(page ?? []));
+      if (!page || page.length < PAGE_SIZE) break;
+      startTime = page[page.length - 1].time + 1;
+    }
     let out = normalizeFundingHistory(rows);
     out.sort((a, b) => String(b.time).localeCompare(String(a.time))); // newest first
 

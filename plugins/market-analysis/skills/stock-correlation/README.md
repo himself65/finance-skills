@@ -6,8 +6,8 @@ Analyze stock correlations to find related companies, sector peers, and pair-tra
 
 Routes to four specialized sub-skills based on user intent:
 
-- **Co-movement Discovery** — given a single ticker, find the most correlated stocks from curated sector and thematic peer universes (e.g., "what correlates with NVDA?")
-- **Return Correlation** — deep-dive pairwise analysis between two tickers: Pearson correlation, beta, R-squared, spread Z-score, and rolling stability (e.g., "correlation between AMD and NVDA")
+- **Co-movement Discovery** — given a single ticker, find the most correlated stocks from a peer universe screened at runtime by industry and sector (e.g., "what correlates with NVDA?")
+- **Return Correlation** — deep-dive pairwise analysis between two tickers: Pearson correlation, beta, R-squared, price-ratio Z-score and half-life, and rolling stability (e.g., "correlation between AMD and NVDA")
 - **Sector Clustering** — full NxN correlation matrix with hierarchical clustering to identify groups and outliers (e.g., "correlation matrix for FAANG")
 - **Realized Correlation** — time-varying and regime-conditional correlation: rolling windows (20/60/120-day), up vs down days, high-vol vs low-vol, drawdown regimes (e.g., "when NVDA drops what else drops?")
 
@@ -23,7 +23,7 @@ Routes to four specialized sub-skills based on user intent:
 
 ## Prerequisites
 
-- Python 3.8+
+- Python 3.10+
 - The skill auto-installs `yfinance`, `pandas`, and `numpy` via pip if not already present
 - `scipy` is optional (used for hierarchical clustering in Sector Clustering sub-skill; falls back to sorting if unavailable)
 
@@ -45,4 +45,4 @@ See the [main README](../../../../README.md) for more installation options.
 
 ## Reference files
 
-- `references/sector_universes.md` — Dynamic peer universe construction using yfinance Screener API, with fallback strategies
+- `references/sector_universes.md` — Dynamic peer universe construction using yfinance Screener API

@@ -43,9 +43,9 @@ Collect the following data for the stock. Use yfinance or any available market d
 | RS rating or 12-month relative performance vs S&P 500 | Relative strength |
 | Price history for pattern recognition | VCP / chart pattern analysis |
 
-Compute the moving averages, 200MA slope, 52-week range, volume ratio, and relative performance from daily price history in code rather than estimating them — two years of history covers the 200-day MA and its 5-month slope.
+Compute the moving averages, 200MA slope, 52-week range, volume ratio, and relative performance in code; `references/trend-template.md` has a tested yfinance script. For quarterly EPS growth and acceleration, use the method in `references/fundamentals.md`: yfinance's quarterly statements hold only about five quarters, which gives one year-over-year growth rate and cannot show acceleration.
 
-If certain data is unavailable, note it and proceed with what you have. Missing RS rating is a significant gap — flag it.
+If certain data is unavailable, note it and proceed with what you have. The RS rating is a proprietary percentile, so without a source for it report condition 8 as Unknown with the performance-versus-S&P 500 proxy; do not turn the proxy into a percentile.
 
 ---
 
@@ -85,11 +85,9 @@ Present results as a checklist:
 | 3 | 200MA trending up for ≥1 month (ideally 4-5 months) | Pass/Fail | [slope data] |
 | 4 | 50MA > 150MA and 50MA > 200MA | Pass/Fail | [actual values] |
 | 5 | Price > 50MA | Pass/Fail | [actual values] |
-| 6 | Price ≥ 30% above 52-week low | Pass/Fail | [% above low] |
+| 6 | Price ≥ 30% above 52-week low (25% in Minervini's later book) | Pass/Fail | [% above low] |
 | 7 | Price within 25% of 52-week high | Pass/Fail | [% from high] |
 | 8 | Relative Strength > 70th percentile (prefer 85-90+) | Pass/Fail/Unknown | [RS if available] |
-
-**Memory aid:** Conditions 1-5 = "MA staircase" (Price > 50MA > 150MA > 200MA, 200MA rising). Conditions 6-7 = "Price position" (far from low, near high). Condition 8 = "Relative strength" (market leader).
 
 ---
 
@@ -107,7 +105,7 @@ Check these in order of importance:
 6. **Institutional ownership increasing**: Smart money accumulating = fuel for Stage 2 move.
 7. **Catalyst**: New product, FDA approval, major contract, market expansion, etc. Stocks with catalysts can run 50-100%+; without, typically 15-25%.
 
-Rate fundamentals: **A** (EPS >30%, positive, revenue growing) / **B** (15-30%) / **C** (0-15%) / **D** (negative — skip).
+Rate fundamentals on the latest quarterly EPS growth: **A** (>30%, accelerating, revenue growing) / **B** (20-30%) / **C** (0-20%, below the minimum in item 1) / **D** (negative). C and D do not qualify.
 
 ---
 
@@ -120,7 +118,7 @@ Identify which consolidation pattern is forming (if any). Read `references/patte
 The signature SEPA pattern. Look for these 7 characteristics:
 
 1. Stock must be in Stage 2 uptrend (prerequisite)
-2. **Pullback depths decrease** in sequence (e.g., 20% → 12% → 6% → 3%). Minimum 3 contractions, 4-5 ideal.
+2. **Pullback depths decrease** in sequence (e.g., 20% → 12% → 6% → 3%). Usually 2-4 contractions, sometimes 5-6, each roughly half the depth of the one before.
 3. **Volume shrinks** with each contraction. Final contraction shows "Volume Dry-Up" (VDU) — multi-week low volume.
 4. **Higher lows** — each pullback bottom is higher than the previous one.
 5. **Clear pivot point** — the consolidation range high = resistance level to break.
@@ -134,7 +132,7 @@ The signature SEPA pattern. Look for these 7 characteristics:
 | Cup with Handle | Cup 12-35%, handle ≤12% | 7-65 weeks | U-shaped base + small handle |
 | Flat Base | ≤ 15% | 5-10 weeks | Tight range near prior highs |
 | Bull Flag | ≤ 50% of flagpole | 1-5 weeks | Sharp advance + tight drift down |
-| High Tight Flag | ≤ 25% after 100%+ advance | 1-4 weeks | Rarest but most powerful |
+| High Tight Flag | ≤ 20-25% after a 100%+ advance in under 8 weeks | 3-6 weeks | Rarest but most powerful |
 
 **All patterns share the same entry rule**: breakout above the pivot point with volume ≥ 1.5x the 20-day average.
 
@@ -165,8 +163,8 @@ Read `references/entry-rules.md` for detailed entry mechanics, true vs false bre
 
 Before entering, verify:
 - **Stop loss distance**: Entry price to stop ≤ 7-8%
-- **Reward/risk ratio**: Target profit / stop distance ≥ 2:1 (prefer 3:1)
-- If ratio < 2:1, the entry is too risky — skip it.
+- **Reward/risk ratio**: Target profit / stop distance ≥ 2:1 (prefer 3:1). Below 2:1, skip it.
+- The Step 8 plan sells in stages, so also report the blended ratio across the partial exits; it is lower than the ratio to the final target.
 
 ---
 
@@ -201,19 +199,21 @@ Shares = (Account Value × Risk Per Trade %) ÷ (Entry Price − Stop Price)
 - Stop distance = $50 − $46.50 = $3.50
 - Shares = $1,000 ÷ $3.50 = **285 shares** ($14,250 = 14.25% of account)
 
+Cap the result at 15% of the account per position (10% for less than top-grade setups) and at the cash available. At 2% risk with a 7% stop the formula alone gives 28.6% of the account, so 6-8 such positions would need leverage.
+
 ### Stop Loss Evolution (3 phases)
 
 | Phase | Trigger | Action |
 |---|---|---|
 | Phase 1: Initial | At entry | Hard stop at entry price −7-8%. Non-negotiable. |
-| Phase 2: Breakeven | Stock reaches +8% | Sell half, move stop to entry price (breakeven). Trade can no longer lose money. |
+| Phase 2: Breakeven | Stock reaches +8% | Sell half, move stop to entry price (breakeven). Only an overnight gap below entry can still erase the gain. |
 | Phase 3: Trailing | Stock reaches +15% | Sell another 25%, trail remaining stop along 20MA. Close below 20MA = exit all. |
 
 **Iron rules**: Stop losses only move UP, never down. Never average down on a losing position. After 3-4 consecutive losses, reduce risk per trade to 0.5%.
 
 ### Pyramiding (Adding to Winners)
 
-Only add to winning positions, with decreasing size: 50% initial → 30% at +8% → 20% at next base breakout. Never add to losers.
+Only add to winning positions, with decreasing size: 50% initial → 30% at +8% → 20% at next base breakout. This is an alternative to selling half at +8%, not an addition to it: pick one plan before entry.
 
 ---
 
@@ -245,9 +245,9 @@ Always end with the disclaimer that this is educational analysis, not investment
 ## Reference Files
 
 - `references/stage-analysis.md` — Four-stage theory, transition signals, base counting
-- `references/trend-template.md` — Detailed 8-condition explanations and memory aids
+- `references/trend-template.md` — 8-condition details, tested yfinance script, RS sources and proxy
 - `references/fundamentals.md` — EPS, revenue, margins, institutional holdings, catalysts
-- `references/patterns.md` — VCP 7 rules, cup-with-handle, flat base, flag, high tight flag, quality vs fake signals
+- `references/patterns.md` — VCP rules, cup-with-handle, flat base, flag, high tight flag, quality vs fake signals
 - `references/entry-rules.md` — Pivot point mechanics, buy zone, pocket pivot, true vs false breakout identification
 - `references/position-sizing.md` — Formula, stop loss 3-phase evolution, pyramiding, loss handling
 - `references/market-environment.md` — Bull/choppy/bear criteria and position adjustment rules

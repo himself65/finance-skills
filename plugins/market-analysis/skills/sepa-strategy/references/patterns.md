@@ -1,5 +1,7 @@
 # Consolidation Patterns
 
+Contents: Pattern 1: VCP (Volatility Contraction Pattern) — The Core Pattern · Pattern 2: Cup with Handle · Pattern 3: Flat Base (Platform Consolidation) · Pattern 4: Bull Flag · Pattern 5: High Tight Flag (The Rarest and Most Powerful) · Universal Entry Rules for All Patterns
+
 All SEPA patterns share the same entry logic: **breakout above the pivot point + volume confirmation ≥ 1.5x 20-day average**.
 
 ## Pattern 1: VCP (Volatility Contraction Pattern) — The Core Pattern
@@ -12,7 +14,7 @@ VCP is Minervini's signature and most important pattern. Think of price as a spr
 Price above 50MA/150MA/200MA with bullish alignment. Without this, any contraction is just a bounce in a downtrend, not a VCP.
 
 **Rule 2: Pullback depths decrease in sequence (core feature)**
-Typical example: 20% → 12% → 6% → 3%. Each contraction is roughly 20-30% smaller than the previous one. Minimum 3 contractions; 4-5 is ideal. If the second pullback is deeper than the first, it's NOT a VCP.
+Typical example: 20% → 10% → 5%. Each contraction is roughly half the depth of the previous one (a guideline, not a strict rule). Most bases have 2-4 contractions, occasionally 5-6. If the second pullback is deeper than the first, it's NOT a VCP.
 
 **Rule 3: Volume shrinks in sync, ending with "Volume Dry-Up" (VDU)**
 Volume decreases with each successive pullback. During the final contraction, volume drops to a multi-week low — this is the VDU signal, indicating supply exhaustion (sellers are nearly depleted).
@@ -40,23 +42,12 @@ Volume shrinkage alone doesn't prove selling pressure is diminishing. The correc
 | Sideways | Shrinking | Both sides waiting, direction unclear | Watch and wait |
 | Breakout above pivot | Large spike ≥ 1.5x average | Demand surging, institutions buying | Confirmed signal — enter |
 
-### Quality VCP vs Fake VCP
+### Fake VCP (common traps)
 
-**Quality VCP:**
-- Pullback depths strictly decreasing (20% → 12% → 6% → 3%)
-- Each low higher than the previous
-- Volume decreasing with each pullback
-- Clear VDU in the final contraction
-- Overall in a clear uptrend
-- RS ranking near the top
-- Breakout with strong volume (≥ 1.5x average)
-
-**Fake VCP (common traps):**
 - Irregular pullback depths (sometimes bigger, sometimes smaller)
 - Lows not progressively higher (or moving lower)
 - Volume not shrinking, or actually expanding on declines
 - Stock in a downtrend overall
-- Only 2 contractions (insufficient structure)
 - Breakout with weak volume (below average)
 - Price quickly falls back below the pivot after "breaking out"
 
@@ -100,10 +91,10 @@ Flat bases often appear in stocks that are too strong to pull back much. The tig
 
 ## Pattern 5: High Tight Flag (The Rarest and Most Powerful)
 
-- **Prerequisite**: Stock must have already advanced 100%+ in 4-8 weeks
-- **Flag**: Pullback ≤ 25% from the peak, extremely tight
+- **Prerequisite**: Stock must have already advanced 100%+ in under 8 weeks (Minervini calls this setup the "power play")
+- **Flag**: Pullback ≤ 20-25% from the peak, extremely tight
 - **Volume**: Extremely dry during the flag; massive on breakout
-- **Duration**: 1-4 weeks for the flag
+- **Duration**: 3-6 weeks for the flag
 - **Strength**: 5/5 — rare but highest success rate
 - **Note**: These are uncommon. When they appear, they often lead to further massive advances.
 
@@ -113,4 +104,4 @@ Flat bases often appear in stocks that are too strong to pull back much. The tig
 
 1. Price breaks above the pivot point (consolidation range high)
 2. Breakout-day volume ≥ 1.5x the 20-day average volume (the bigger the better)
-3. Stop loss at 5-10% below entry price (specific level depends on pattern structure)
+3. Stop below the low of the final contraction or handle, and no more than 7-8% below entry. If the structure needs a wider stop, the base is not tight enough yet: wait

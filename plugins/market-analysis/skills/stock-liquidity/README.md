@@ -23,7 +23,7 @@ All platforms (CLI + Claude.ai with code execution enabled)
 
 ## Prerequisites
 
-- Python 3.8+
+- Python 3.10+
 - `yfinance`, `pandas`, `numpy` (auto-installed if missing)
 
 ## Sub-Skills
@@ -37,6 +37,10 @@ All platforms (CLI + Claude.ai with code execution enabled)
 | **Market Impact** | Square-root model for estimating execution cost of large orders |
 | **Turnover Ratio** | Trading activity relative to shares outstanding and free float |
 
+## Limits
+
+Yahoo's bid/ask are not usable outside regular market hours, so the skill reports spreads only while the US market is open.
+
 ## Reference Files
 
-- `references/liquidity_reference.md` — Detailed formulas, code templates, metric interpretation guides, edge cases, and yfinance field reference
+- `references/liquidity_reference.md` — Option-spread and depth-proxy code, formula notes, and edge cases

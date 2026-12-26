@@ -35,9 +35,9 @@ No special setup required. Works best with access to market data tools (yfinance
 | File | Contents |
 |---|---|
 | `references/stage-analysis.md` | Four-stage theory, transition signals, base counting |
-| `references/trend-template.md` | 8 mandatory conditions with detailed explanations |
+| `references/trend-template.md` | 8 mandatory conditions, yfinance script, RS sources and proxy |
 | `references/fundamentals.md` | EPS, revenue, margins, institutional holdings, catalysts |
-| `references/patterns.md` | VCP 7 rules, cup-with-handle, flat base, flag, high tight flag |
+| `references/patterns.md` | VCP rules, cup-with-handle, flat base, flag, high tight flag |
 | `references/entry-rules.md` | Pivot point mechanics, buy zone, pocket pivot, true vs false breakout |
 | `references/position-sizing.md` | Position formula, stop loss phases, pyramiding, loss management |
 | `references/market-environment.md` | Bull/choppy/bear criteria and position adjustment |

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Widget</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --font-sans: system-ui, sans-serif;
+  --font-voice: Georgia, serif;
+  --font-mono: ui-monospace, monospace;
+  --radius: 8px;
+  --p: var(--text-primary); --s: var(--text-secondary); --t: var(--text-muted); --bg2: var(--surface-1); --b: var(--border-strong);
+  --surface-0: #f7f7f7;
+  --surface-1: #ffffff;
+  --surface-2: #ffffff;
+  --bg-neutral: #f1f1f1;
+  --text-primary: #1a1a1a;
+  --text-secondary: #666666;
+  --text-muted: #878787;
+  --border: rgba(11,11,11,0.1);
+  --border-strong: rgba(11,11,11,0.25);
+  --border-stronger: rgba(11,11,11,0.4);
+  --bg-accent: #e6f1fb;
+  --text-accent: #185fa5;
+  --border-accent: #85b7eb;
+  --fill-accent: #257de0;
+  --bg-danger: #fcebeb;
+  --text-danger: #a32d2d;
+  --border-danger: #f09595;
+  --bg-success: #eaf3de;
+  --text-success: #3b6d11;
+  --border-success: #97c459;
+  --bg-warning: #faeeda;
+  --text-warning: #854f0b;
+  --border-warning: #ef9f27;
+}
+.c-purple { --rf: #EEEDFE; --rs: #534AB7; --rt: #3C3489; --ru: #534AB7; }
+.c-teal { --rf: #E1F5EE; --rs: #0F6E56; --rt: #085041; --ru: #0F6E56; }
+.c-coral { --rf: #FAECE7; --rs: #993C1D; --rt: #712B13; --ru: #993C1D; }
+.c-pink { --rf: #FBEAF0; --rs: #993556; --rt: #72243E; --ru: #993556; }
+.c-gray { --rf: #EFEFEF; --rs: #5E5E5E; --rt: #444444; --ru: #5E5E5E; }
+.c-blue { --rf: #E6F1FB; --rs: #185FA5; --rt: #0C447C; --ru: #185FA5; }
+.c-green { --rf: #EAF3DE; --rs: #3B6D11; --rt: #27500A; --ru: #3B6D11; }
+.c-amber { --rf: #FAEEDA; --rs: #854F0B; --rt: #633806; --ru: #854F0B; }
+.c-red { --rf: #FCEBEB; --rs: #A32D2D; --rt: #791F1F; --ru: #A32D2D; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-0: #0b0b0b;
+    --surface-1: #191919;
+    --surface-2: #1f1f1f;
+    --bg-neutral: #2a2a2a;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --text-muted: #878787;
+    --border: rgba(255,255,255,0.1);
+    --border-strong: rgba(255,255,255,0.25);
+    --border-stronger: rgba(255,255,255,0.4);
+    --bg-accent: #0c447c;
+    --text-accent: #b5d4f4;
+    --border-accent: #185fa5;
+    --fill-accent: #338ced;
+    --bg-danger: #791f1f;
+    --text-danger: #f7c1c1;
+    --border-danger: #a32d2d;
+    --bg-success: #27500a;
+    --text-success: #c0dd97;
+    --border-success: #3b6d11;
+    --bg-warning: #633806;
+    --text-warning: #fac775;
+    --border-warning: #854f0b;
+  }
+  .c-purple { --rf: #3C3489; --rs: #AFA9EC; --rt: #CECBF6; --ru: #AFA9EC; }
+  .c-teal { --rf: #085041; --rs: #5DCAA5; --rt: #9FE1CB; --ru: #5DCAA5; }
+  .c-coral { --rf: #712B13; --rs: #F0997B; --rt: #F5C4B3; --ru: #F0997B; }
+  .c-pink { --rf: #72243E; --rs: #ED93B1; --rt: #F4C0D1; --ru: #ED93B1; }
+  .c-gray { --rf: #444444; --rs: #B3B3B3; --rt: #D1D1D1; --ru: #B3B3B3; }
+  .c-blue { --rf: #0C447C; --rs: #85B7EB; --rt: #B5D4F4; --ru: #85B7EB; }
+  .c-green { --rf: #27500A; --rs: #97C459; --rt: #C0DD97; --ru: #97C459; }
+  .c-amber { --rf: #633806; --rs: #EF9F27; --rt: #FAC775; --ru: #EF9F27; }
+  .c-red { --rf: #791F1F; --rs: #F09595; --rt: #F7C1C1; --ru: #F09595; }
+}
+body { max-width: 680px; margin: 0 auto; padding: 24px 16px; background: var(--surface-1); color: var(--text-primary); font: 400 16px/1.7 var(--font-sans); }
+h1, h2, h3 { font-weight: 500; }
+h1 { font-size: 22px; } h2 { font-size: 18px; } h3 { font-size: 16px; }
+button, select, input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea { font: inherit; font-size: 14px; color: inherit; background: transparent; border: 0.5px solid var(--border-strong); border-radius: var(--radius); padding: 6px 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+svg text { font-family: var(--font-sans); }
+.t, .th { font-size: 14px; fill: var(--text-primary); }
+.th { font-weight: 500; }
+.ts { font-size: 12px; fill: var(--text-secondary); }
+.box { fill: var(--surface-1); stroke: var(--border-strong); }
+.arr { stroke: var(--text-muted); stroke-width: 1.5; fill: none; }
+.node { cursor: pointer; }
+.node:hover { opacity: 0.85; }
+.leader { stroke: var(--text-muted); stroke-width: 0.5; stroke-dasharray: 3 3; fill: none; }
+:is(rect, circle, ellipse)[class^="c-"], [class*="c-"] > :is(rect, circle, ellipse) { fill: var(--rf); stroke: var(--rs); }
+[class*="c-"] > :is(.t, .th) { fill: var(--rt); }
+[class*="c-"] > .ts { fill: var(--ru); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs></svg>
+<!-- WIDGET -->
+</body>
+</html>

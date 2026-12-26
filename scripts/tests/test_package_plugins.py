@@ -29,14 +29,17 @@ class PackageTests(unittest.TestCase):
         edit(data)
         target.write_bytes(packages.json_bytes(data))
 
-    def test_generated_metadata_is_current_and_mcp_pin_is_preserved(self):
+    def add_mcp_server(self):
+        """No shipped plugin bundles an MCP server, so exercise that path with a fixture."""
+        server = {"command": "uvx", "args": ["--from", "git+https://example.com/server@0123abc", "server"]}
+        (self.root / "plugins/data-providers/.mcp.json").write_bytes(
+            packages.json_bytes({"mcpServers": {"example": server}}))
+        packages.sync(self.root)
+        return server
+
+    def test_generated_metadata_is_current(self):
         plugins = packages.sync(self.root, check=True)
-        self.assertEqual(len(plugins), 6)
-        legacy = packages.read_json(self.root / "plugins/data-providers/.mcp.json")
-        portable = packages.read_json(self.root / "plugins/data-providers/mcp.json")
-        self.assertEqual(portable["$schema"], packages.MCP_SCHEMA)
-        server = portable["mcpServers"]["tradingview"]
-        self.assertEqual(server, {"type": "stdio", **legacy["mcpServers"]["tradingview"]})
+        self.assertEqual(len(plugins), 5)
         marketplace = packages.read_json(self.root / packages.MARKETPLACE)
         for entry in marketplace["plugins"]:
             plugin_root = self.root / entry["source"]["path"]
@@ -45,6 +48,17 @@ class PackageTests(unittest.TestCase):
             overlay = packages.read_json(plugin_root / ".codex-plugin/plugin.json")
             self.assertEqual(overlay["version"], manifest["version"])
             self.assertEqual(overlay["interface"], manifest["extensions"]["com.openai"]["interface"])
+
+    def test_mcp_pin_is_preserved_and_orphan_is_rejected(self):
+        server = self.add_mcp_server()
+        portable = packages.read_json(self.root / "plugins/data-providers/mcp.json")
+        self.assertEqual(portable["$schema"], packages.MCP_SCHEMA)
+        self.assertEqual(portable["mcpServers"]["example"], {"type": "stdio", **server})
+        overlay = packages.read_json(self.root / "plugins/data-providers/.codex-plugin/plugin.json")
+        self.assertEqual(overlay["mcpServers"], "./.mcp.json")
+        (self.root / "plugins/data-providers/.mcp.json").unlink()
+        with self.assertRaisesRegex(ValueError, "Orphan generated mcp.json"):
+            packages.sync(self.root)
 
     def test_detects_and_repairs_stale_generated_metadata(self):
         self.edit_json("plugins/market-analysis/.codex-plugin/plugin.json",
@@ -88,6 +102,7 @@ class PackageTests(unittest.TestCase):
         (skill / ".env.local").write_text("SECRET=excluded")
         (skill / "__pycache__").mkdir()
         (skill / "__pycache__/junk.pyc").write_text("excluded")
+        self.add_mcp_server()
         version = packages.read_json(self.root / ".claude-plugin/marketplace.json")["metadata"]["version"]
         count = packages.build(self.root, version=f"v{version}")
         output = self.root / "dist"

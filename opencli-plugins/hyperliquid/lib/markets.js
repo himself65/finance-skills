@@ -1,9 +1,10 @@
 /**
  * Market normalizers for Hyperliquid perp/spot metadata + asset contexts.
  *
- * `metaAndAssetCtxs` and `spotMetaAndAssetCtxs` each return a 2-tuple
- * [meta, ctxs] where `meta.universe[i]` and `ctxs[i]` are PARALLEL arrays in
- * the same order — zip by index.
+ * Both `metaAndAssetCtxs` and `spotMetaAndAssetCtxs` return a [meta, ctxs]
+ * 2-tuple. Perp `meta.universe[i]` and `ctxs[i]` are parallel arrays: zip by
+ * index. Spot arrays are NOT parallel (pair indexes have gaps and ctxs also
+ * carries outcome markets): join spot rows on `ctx.coin === universe.name`.
  */
 
 import { num, pctChange, fundingToApr } from './api.js';
@@ -41,19 +42,22 @@ export function normalizePerpMarkets(meta, ctxs) {
 }
 
 /**
- * Zip spot `meta.universe[]` with `ctxs[]` into one normalized row per pair.
- * Resolves the base-token name via `meta.tokens[]` (universe.tokens[0] = base).
+ * Join spot `meta.universe[]` with `ctxs[]` on the API coin key, one normalized
+ * row per pair. `pair` is the readable BASE/QUOTE name from `meta.tokens[]`
+ * (universe.tokens = [base, quote]); `coin` is the API key (e.g. "@107").
  */
 export function normalizeSpotMarkets(spotMeta, ctxs) {
   const universe = spotMeta?.universe ?? [];
   const tokens = spotMeta?.tokens ?? [];
   const tokenName = (idx) => tokens.find((t) => t.index === idx)?.name ?? `#${idx}`;
-  return universe.map((u, i) => {
-    const c = ctxs?.[i] ?? {};
+  const ctxByCoin = new Map((ctxs ?? []).map((c) => [c.coin, c]));
+  return universe.map((u) => {
+    const c = ctxByCoin.get(u.name) ?? {};
     const markPx = num(c.markPx);
     const supply = num(c.circulatingSupply);
     return {
-      pair: c.coin ?? u.name,
+      pair: Array.isArray(u.tokens) ? `${tokenName(u.tokens[0])}/${tokenName(u.tokens[1])}` : u.name,
+      coin: u.name,
       base: Array.isArray(u.tokens) ? tokenName(u.tokens[0]) : null,
       markPx,
       midPx: num(c.midPx),
@@ -73,7 +77,7 @@ export function normalizeSpotMarkets(spotMeta, ctxs) {
  * allMids keys come in three forms:
  *   - perp coin name + canonical spot pair name → already friendly, passed through
  *   - "@<index>"  → a non-canonical spot pair; resolved to "BASE/QUOTE" via tokens
- *   - "#<n>"      → a builder-deployed perp-dex market; passed through as-is
+ *   - "#<n>"      → one side of an outcome (prediction) market; passed through as-is
  *
  * @param {Record<string,string>} allMids
  * @param {object} spotMeta  result of `spotMeta` (universe + tokens)

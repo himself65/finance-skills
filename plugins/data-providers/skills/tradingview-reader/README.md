@@ -1,10 +1,10 @@
 # tradingview-reader
 
-Read-only TradingView desktop reader for market data via [opencli](https://github.com/jackwener/opencli) + the [`tradingview`](../../../../opencli-plugins/tradingview/) opencli plugin shipped alongside this skill.
+Read-only TradingView desktop reader for market data via [opencli](https://github.com/jackwener/opencli) + the [`tradingview`](../../../../opencli-plugins/tradingview/) opencli adapter in this repo.
 
 ## What it does
 
-Reads TradingView's macOS desktop app for market data via Chrome DevTools Protocol — no API keys, no cookie extraction, no scraping. Capabilities include:
+Reads TradingView's macOS desktop app for market data via Chrome DevTools Protocol — no API keys. The adapter reads the app's session cookies locally and sends them only to TradingView. Capabilities include:
 
 - **Quote** — spot quote for any symbol (close, change, currency)
 - **Options chain** — full chain or filtered by expiry / type / ATM band, with full greeks (delta, gamma, theta, vega, rho), IV, bid/ask IVs, and theoretical price
@@ -24,7 +24,7 @@ No API key, no token. The adapter attaches to the user's already-logged-in Tradi
 
 ## How it works
 
-Data commands harvest session cookies via CDP `Storage.getCookies`, then fire HTTP requests from Node directly. Page-context fetch is blocked by browser CORS preflight even from TradingView's own pages — the desktop app uses Electron's main process (Node network stack) to bypass this, and the adapter replicates that path. No Browser Bridge extension or `apps.yaml` registration is required.
+Data commands harvest session cookies via CDP `Storage.getCookies`, then fire HTTP requests from Node directly. Page-context fetch is blocked by browser CORS preflight even from TradingView's own pages — the desktop app uses Electron's main process (Node network stack) to bypass this, and the adapter replicates that path. No Browser Bridge extension is required.
 
 ## Triggers
 
@@ -40,7 +40,7 @@ Data commands harvest session cookies via CDP `Storage.getCookies`, then fire HT
 
 Works on **Claude Code** and other CLI-based agents on macOS. Does **not** work on Claude.ai — the sandbox restricts network access and binaries required by opencli + CDP.
 
-The plugin is currently macOS-only (relies on `open -a TradingView --args`).
+The adapter is currently macOS-only (relies on `open -a TradingView --args`).
 
 ## Setup
 
@@ -58,8 +58,8 @@ See the [main README](../../../../README.md) for more installation options.
 
 - Node.js >= 24 — for `npm install -g @jackwener/opencli`
 - `TradingView.app` installed on macOS, logged in
-- The `tradingview` opencli plugin: `opencli plugin install github:himself65/finance-skills/tradingview` (installs from this repo's monorepo subpath)
-- Relaunch with CDP enabled: `opencli tradingview launch` (one-time per session — warn the user to save chart layouts first)
+- opencli 2.x with the `tradingview` adapter linked into `~/.opencli/clis/`; Step 1 of [`SKILL.md`](SKILL.md) has the commands
+- Relaunch with CDP enabled: `opencli tradingview launch` (once per app session — warn the user to save chart layouts first)
 
 ## Reference files
 

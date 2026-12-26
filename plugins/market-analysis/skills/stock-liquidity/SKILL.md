@@ -17,8 +17,6 @@ If your host has not already executed the shell probes below (for example, in Co
 
 Analyzes stock liquidity across multiple dimensions — bid-ask spreads, volume patterns, order book depth, estimated market impact, and turnover ratios — using data from Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance).
 
-Liquidity matters because it determines the real cost of trading. The quoted price is not what you actually pay — spreads, slippage, and market impact all eat into returns, especially for larger positions or less liquid names.
-
 **Important**: This is for research and educational purposes only. Not financial advice. yfinance is not affiliated with Yahoo, Inc.
 
 ---
@@ -38,13 +36,15 @@ import subprocess, sys
 subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "yfinance", "pandas", "numpy"])
 ```
 
+If pip refuses with `externally-managed-environment` (Homebrew and most Linux system Pythons), create a virtual environment with `python3 -m venv`, install there, and run the scripts with its Python.
+
 If already installed, skip and proceed.
 
 ---
 
 ## Step 2: Route to the Correct Sub-Skill
 
-Classify the user's request and jump to the matching section. If the user asks for a general liquidity assessment without specifying a particular metric, run **Sub-Skill A** (Liquidity Dashboard) which computes all key metrics together.
+Classify the user's request and jump to the matching section. All sub-skills except D use the `liquidity()` function in A1. If the user asks for a general liquidity assessment without specifying a particular metric, run **Sub-Skill A** (Liquidity Dashboard) which computes all key metrics together.
 
 | User Request | Route To | Examples |
 |---|---|---|
@@ -69,7 +69,7 @@ Classify the user's request and jump to the matching section. If the user asks f
 
 ## Sub-Skill A: Liquidity Dashboard
 
-**Goal**: Produce a comprehensive liquidity snapshot combining all key metrics for one or more tickers.
+**Goal**: A liquidity snapshot for one or more tickers.
 
 ### A1: Fetch data and compute all metrics
 
@@ -78,89 +78,88 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 
-def liquidity_dashboard(ticker_symbol, period="3mo"):
-    ticker = yf.Ticker(ticker_symbol)
-    info = ticker.info
-    hist = ticker.history(period=period)
-
+def liquidity(symbol, period="3mo", order_shares=None, order_dollars=None):
+    t = yf.Ticker(symbol)
+    hist = t.history(period=period)
     if hist.empty:
-        return None
+        return {"ticker": symbol, "error": "no price data"}
+    info = t.info
+    price = info.get("currentPrice") or info.get("regularMarketPrice") or hist["Close"].iloc[-1]
+    state = info.get("marketState")
+    is_open = state == "REGULAR"
 
-    # --- Spread metrics (from current quote) ---
-    bid = info.get("bid", None)
-    ask = info.get("ask", None)
-    current_price = info.get("currentPrice") or info.get("regularMarketPrice") or hist["Close"].iloc[-1]
+    # Completed sessions only: today's bar is partial while the market is open.
+    today = pd.Timestamp.now(tz=hist.index.tz).normalize()
+    done = hist[hist.index < today] if is_open else hist
+    vol, close = done["Volume"], done["Close"]
+    dollar_vol, ret = vol * close, close.pct_change()
+    adv, sigma = vol.mean(), ret.std()
 
-    spread = None
-    spread_pct = None
-    if bid and ask and bid > 0 and ask > 0:
-        spread = round(ask - bid, 4)
-        midpoint = (ask + bid) / 2
-        spread_pct = round((spread / midpoint) * 100, 4)
+    out = {"ticker": symbol, "price": round(price, 4), "market_state": state,
+           "last_session": str(done.index[-1].date()), "sessions": len(done)}
 
-    # --- Volume metrics ---
-    avg_volume = hist["Volume"].mean()
-    median_volume = hist["Volume"].median()
-    avg_dollar_volume = (hist["Close"] * hist["Volume"]).mean()
-    volume_std = hist["Volume"].std()
-    volume_cv = volume_std / avg_volume if avg_volume > 0 else None  # coefficient of variation
+    # Spread: outside regular hours Yahoo's bid/ask are leftovers, so skip them.
+    bid, ask = info.get("bid"), info.get("ask")
+    out["tick_floor_bps"] = round((0.01 if price >= 1 else 0.0001) / price * 1e4, 2)
+    if is_open and bid and ask and ask >= bid:
+        mid = (bid + ask) / 2
+        out.update(bid=bid, ask=ask, spread=round(ask - bid, 4), spread_bps=round((ask - bid) / mid * 1e4, 2))
+    else:
+        out["spread_bps"] = None
 
-    # --- Turnover ratio ---
-    shares_outstanding = info.get("sharesOutstanding", None)
-    float_shares = info.get("floatShares", None)
-    base_shares = float_shares or shares_outstanding
-    turnover_ratio = round(avg_volume / base_shares, 6) if base_shares else None
+    # Volume
+    slope = np.polyfit(np.arange(len(vol)), vol, 1)[0] if len(vol) > 1 else 0
+    out.update(
+        adv_shares=int(adv), median_volume=int(vol.median()), adv_dollars=round(dollar_vol.mean()),
+        volume_cv=round(vol.std() / adv, 2), zero_volume_days=int((vol == 0).sum()),
+        rvol_last_session=round(vol.iloc[-1] / vol.iloc[:-1].mean(), 2),
+        volume_trend_pct=round(slope * len(vol) / adv * 100, 1),
+        volume_by_weekday=vol.groupby(vol.index.day_name()).mean().round().to_dict(),
+        top_volume_days={str(d.date()): int(v) for d, v in vol.nlargest(5).items()})
 
-    # --- Amihud illiquidity ratio ---
-    # Average of |daily return| / daily dollar volume
-    returns = hist["Close"].pct_change().dropna()
-    dollar_volume = (hist["Close"] * hist["Volume"]).iloc[1:]  # align with returns
-    amihud_values = returns.abs() / dollar_volume
-    amihud = amihud_values[amihud_values.replace([np.inf, -np.inf], np.nan).notna()].mean()
+    # Amihud (2002): mean of |return| / dollar volume, scaled by 1e9
+    out["amihud_x1e9"] = round((ret.abs() / dollar_vol).replace(np.inf, np.nan).mean() * 1e9, 4)
+    out["daily_vol_pct"] = round(sigma * 100, 2)
 
-    # --- Market impact estimate (square-root model) ---
-    # For a hypothetical order of 1% of ADV
-    adv = avg_volume
-    order_size = adv * 0.01
-    daily_volatility = returns.std()
-    sigma = daily_volatility
-    participation_rate = order_size / adv if adv > 0 else 0
-    impact_bps = sigma * np.sqrt(participation_rate) * 10000  # in basis points
+    # Turnover
+    shares, flt = info.get("sharesOutstanding"), info.get("floatShares")
+    out.update(shares_outstanding=shares, float_shares=flt)
+    if shares:
+        out["annual_turnover_pct"] = round(adv / shares * 252 * 100, 1)
+    # Yahoo's float is wrong for some multi-class companies (GOOGL, BRK-B): skip impossible values.
+    if flt and (not shares or 0.02 * shares < flt <= shares):
+        out["annual_float_turnover_pct"] = round(adv / flt * 252 * 100, 1)
+        out["days_to_trade_float"] = round(flt / adv, 1)
 
-    return {
-        "ticker": ticker_symbol,
-        "current_price": round(current_price, 2),
-        "bid": bid,
-        "ask": ask,
-        "spread": spread,
-        "spread_pct": spread_pct,
-        "avg_daily_volume": int(avg_volume),
-        "median_daily_volume": int(median_volume),
-        "avg_dollar_volume": round(avg_dollar_volume, 0),
-        "volume_cv": round(volume_cv, 3) if volume_cv else None,
-        "shares_outstanding": shares_outstanding,
-        "float_shares": float_shares,
-        "turnover_ratio": turnover_ratio,
-        "amihud_illiquidity": round(amihud * 1e9, 4) if not np.isnan(amihud) else None,
-        "daily_volatility": round(daily_volatility * 100, 2),
-        "impact_1pct_adv_bps": round(impact_bps, 2),
-        "observations": len(hist),
-    }
+    # Square-root impact: sigma * sqrt(Q / ADV)
+    q = order_shares or (order_dollars / price if order_dollars else adv * 0.01)
+    bps = sigma * np.sqrt(q / adv) * 1e4
+    out["order"] = {"shares": int(q), "dollars": round(q * price), "pct_adv": round(q / adv * 100, 2),
+                    "impact_bps": round(bps, 1), "impact_dollars": round(bps / 1e4 * q * price)}
+    out["impact_curve_bps"] = {f"{f:.1%} ADV": round(sigma * np.sqrt(f) * 1e4, 1)
+                               for f in (.001, .005, .01, .02, .05, .10, .20, .50)}
+    return out
 ```
+
+When `spread_bps` is `None`, say the market is closed and the spread cannot be measured now; suggest rerunning during regular hours. `tick_floor_bps` is the smallest spread the tick size allows, so it is a lower bound, not an estimate. (On Saturday 2026-12-26 the raw Yahoo quote implied a 159 bps spread for AAPL.)
+
+If the last session was an early close (day after Thanksgiving, July 3, December 24), a low RVOL reflects the short day.
 
 ### A2: Interpret and present
 
-Present as a summary card. For the Amihud illiquidity ratio, multiply by 1e9 for readability (standard convention).
+Present as a summary card.
 
-**Liquidity grade** (use these rough thresholds for US equities):
+**Liquidity grade** (rough thresholds for US equities):
 
 | Grade | Avg Dollar Volume | Spread (%) | Amihud (×10⁹) |
 |---|---|---|---|
-| Very High | > $500M/day | < 0.03% | < 0.01 |
-| High | $50M–$500M/day | 0.03–0.10% | 0.01–0.1 |
-| Moderate | $5M–$50M/day | 0.10–0.50% | 0.1–1.0 |
-| Low | $500K–$5M/day | 0.50–2.00% | 1.0–10 |
-| Very Low | < $500K/day | > 2.00% | > 10 |
+| Very High | > $500M/day | < 0.03% | < 0.03 |
+| High | $50M–$500M/day | 0.03–0.10% | 0.03–0.3 |
+| Moderate | $5M–$50M/day | 0.10–0.50% | 0.3–3 |
+| Low | $500K–$5M/day | 0.50–2.00% | 3–30 |
+| Very Low | < $500K/day | > 2.00% | > 30 |
+
+When the metrics disagree, give the lower grade and name the metric behind it: a cheap, volatile stock can trade large dollar volume and still be costly to trade.
 
 When comparing multiple tickers, show a side-by-side table and highlight which is more liquid and why.
 
@@ -168,296 +167,69 @@ When comparing multiple tickers, show a side-by-side table and highlight which i
 
 ## Sub-Skill B: Spread Analysis
 
-**Goal**: Detailed bid-ask spread analysis including current spread, historical context from options data, and effective spread estimates.
+Report from `liquidity()`: the spread in dollars and basis points, and how it compares with the tick floor (a spread at the floor is limited by the tick, not by liquidity).
 
-### B1: Current spread from quote
-
-```python
-import yfinance as yf
-
-def spread_analysis(ticker_symbol):
-    ticker = yf.Ticker(ticker_symbol)
-    info = ticker.info
-
-    bid = info.get("bid", 0)
-    ask = info.get("ask", 0)
-    bid_size = info.get("bidSize", None)
-    ask_size = info.get("askSize", None)
-    current_price = info.get("currentPrice") or info.get("regularMarketPrice", 0)
-
-    result = {"bid": bid, "ask": ask, "bid_size": bid_size, "ask_size": ask_size}
-
-    if bid > 0 and ask > 0:
-        midpoint = (bid + ask) / 2
-        result["absolute_spread"] = round(ask - bid, 4)
-        result["relative_spread_pct"] = round((ask - bid) / midpoint * 100, 4)
-        result["relative_spread_bps"] = round((ask - bid) / midpoint * 10000, 2)
-    return result
-```
-
-### B2: Options spread context
-
-Options data from yfinance includes bid/ask for each strike, which gives a sense of derivatives liquidity. Use the nearest expiration, extract near-the-money calls and puts, and compute spread and spread percentage for each.
-
-See `references/liquidity_reference.md` § "Options Spread Analysis" for the full code template.
-
-### B3: Present results
-
-Show:
-- Current quoted spread (absolute, relative %, basis points)
-- Bid/ask sizes if available
-- Near-the-money options spreads for context
-- How the spread compares to typical ranges for this market cap tier
+For derivatives liquidity, add near-the-money option spreads from `options_spread()` in `references/liquidity_reference.md`. Option quotes are also stale or zero when the market is closed.
 
 ---
 
 ## Sub-Skill C: Volume Analysis
 
-**Goal**: Analyze trading volume patterns — averages, trends, relative volume, and dollar volume.
-
-### C1: Compute volume metrics
-
-```python
-import yfinance as yf
-import pandas as pd
-import numpy as np
-
-def volume_analysis(ticker_symbol, period="3mo"):
-    ticker = yf.Ticker(ticker_symbol)
-    hist = ticker.history(period=period)
-
-    if hist.empty:
-        return None
-
-    vol = hist["Volume"]
-    close = hist["Close"]
-    dollar_vol = vol * close
-
-    # Relative volume (today vs average)
-    rvol = vol.iloc[-1] / vol.mean() if vol.mean() > 0 else None
-
-    # Volume trend (linear regression slope over the period)
-    x = np.arange(len(vol))
-    slope, _ = np.polyfit(x, vol.values, 1) if len(vol) > 1 else (0, 0)
-    trend_pct = (slope * len(vol)) / vol.mean() * 100  # % change over period
-
-    # Volume profile by day of week
-    hist_copy = hist.copy()
-    hist_copy["DayOfWeek"] = hist_copy.index.dayofweek
-    day_names = {0: "Mon", 1: "Tue", 2: "Wed", 3: "Thu", 4: "Fri"}
-    vol_by_day = hist_copy.groupby("DayOfWeek")["Volume"].mean()
-    vol_by_day.index = vol_by_day.index.map(day_names)
-
-    # High/low volume days
-    high_vol_days = hist.nlargest(5, "Volume")[["Close", "Volume"]]
-    low_vol_days = hist.nsmallest(5, "Volume")[["Close", "Volume"]]
-
-    return {
-        "avg_volume": int(vol.mean()),
-        "median_volume": int(vol.median()),
-        "avg_dollar_volume": round(dollar_vol.mean(), 0),
-        "current_volume": int(vol.iloc[-1]),
-        "relative_volume": round(rvol, 2) if rvol else None,
-        "volume_trend_pct": round(trend_pct, 1),
-        "volume_by_day": vol_by_day.to_dict(),
-        "high_vol_days": high_vol_days,
-        "low_vol_days": low_vol_days,
-        "max_volume": int(vol.max()),
-        "min_volume": int(vol.min()),
-    }
-```
-
-### C2: Present results
-
-Show:
-- Average daily volume (shares and dollar) with median for comparison
-- Relative volume (RVOL) — today's volume vs. the average. RVOL > 1.5 is elevated; RVOL < 0.5 is unusually quiet
-- Volume trend — is trading activity increasing or declining?
-- Day-of-week pattern (if meaningful variation exists)
-- Top 5 highest-volume days with context (earnings? news?)
+Report from `liquidity()`:
+- Average daily volume (shares and dollars), with the median for comparison
+- Relative volume (RVOL) of the last completed session. Above 1.5 is elevated; below 0.5 is unusually quiet. While the market is open, today's volume so far (`info["volume"]`) is not comparable with full days; label it partial
+- Volume trend over the period
+- Weekday pattern, only if it survives removing quarterly expiration and index-rebalance days, which fall on Fridays
+- Top 5 volume days, with the cause (earnings, news, rebalancing) where you can establish it
 
 ---
 
 ## Sub-Skill D: Order Book Depth
 
-**Goal**: Estimate order book depth using available bid/ask data from the equity quote and options chain.
+Yahoo Finance has no Level 2 data. Say so up front, then use `depth_proxy()` in `references/liquidity_reference.md`, which returns:
 
-Yahoo Finance does not provide full Level 2 / order book data. Be upfront about this limitation. What we can do:
+1. **Top of book** (market hours only): bid, ask, and sizes. Yahoo's size units are inconsistent across tickers (some look like shares, others like round lots), so do not convert them to dollars
+2. **Intraday volume shape**: percent of daily volume by half hour, over the last 5 days
+3. **Options open interest and volume** at the nearest expiration, as a derivatives proxy
 
-1. **Equity quote**: bid, ask, bid size, ask size (top of book only)
-2. **Options chain**: bid/ask and open interest across strikes give a proxy for derivatives depth
-3. **Intraday volume distribution**: how volume is distributed within the day suggests how deep the continuous market is
-
-### D1: Gather available depth data
-
-Collect three data points:
-
-1. **Top of book** — bid, ask, bidSize, askSize from `ticker.info`
-2. **Intraday volume distribution** — 5-min bars over the last 5 days, grouped by time-of-day and normalized to percentage of daily volume
-3. **Options open interest** — total call/put OI and volume from the nearest expiration as a derivatives depth proxy
-
-See `references/liquidity_reference.md` § "Order Book Depth Proxy" for the full code template.
-
-### D2: Present results
-
-Show:
-- **Top of book**: current bid/ask with sizes
-- **Intraday volume shape**: where volume concentrates (open/close vs. midday)
-- **Options depth**: total open interest and volume as a proxy for derivatives liquidity
-- **Honest limitation**: "Yahoo Finance provides top-of-book only. For full Level 2 depth, a direct market data feed (e.g., NYSE OpenBook, NASDAQ TotalView) is needed."
+For real depth, point the user to a direct feed (e.g., NYSE OpenBook, Nasdaq TotalView) or their broker's Level 2 view.
 
 ---
 
 ## Sub-Skill E: Market Impact
 
-**Goal**: Estimate how much a given order size would move the price, using the square-root market impact model.
+**Goal**: Estimate how far an order would move the price.
 
-The standard model in practice is: **Impact (%) = σ × √(Q / V)** where σ is daily volatility, Q is order size in shares, and V is average daily volume. This is a simplified version of the Almgren-Chriss framework used by institutional traders.
-
-### E1: Compute market impact estimate
-
-```python
-import yfinance as yf
-import numpy as np
-
-def market_impact(ticker_symbol, order_shares=None, order_dollars=None, period="3mo"):
-    ticker = yf.Ticker(ticker_symbol)
-    hist = ticker.history(period=period)
-    info = ticker.info
-
-    if hist.empty:
-        return None
-
-    current_price = info.get("currentPrice") or hist["Close"].iloc[-1]
-    avg_volume = hist["Volume"].mean()
-    daily_volatility = hist["Close"].pct_change().dropna().std()
-
-    # Determine order size in shares
-    if order_dollars and not order_shares:
-        order_shares = order_dollars / current_price
-    elif not order_shares:
-        # Default: estimate for various sizes
-        order_shares = avg_volume * 0.01  # 1% of ADV
-
-    participation_rate = order_shares / avg_volume if avg_volume > 0 else 0
-    pct_adv = (order_shares / avg_volume * 100) if avg_volume > 0 else 0
-
-    # Square-root impact model
-    impact_pct = daily_volatility * np.sqrt(participation_rate) * 100
-    impact_bps = impact_pct * 100
-    impact_dollars = impact_pct / 100 * current_price * order_shares
-
-    # Generate impact curve for multiple order sizes
-    sizes = [0.001, 0.005, 0.01, 0.02, 0.05, 0.10, 0.20, 0.50]  # as fraction of ADV
-    curve = []
-    for s in sizes:
-        q = avg_volume * s
-        imp = daily_volatility * np.sqrt(s) * 100
-        curve.append({
-            "pct_adv": round(s * 100, 1),
-            "shares": int(q),
-            "dollars": round(q * current_price, 0),
-            "impact_bps": round(imp * 100, 1),
-            "impact_dollars_per_share": round(imp / 100 * current_price, 4),
-        })
-
-    return {
-        "ticker": ticker_symbol,
-        "current_price": round(current_price, 2),
-        "avg_daily_volume": int(avg_volume),
-        "daily_volatility_pct": round(daily_volatility * 100, 2),
-        "order_shares": int(order_shares),
-        "order_dollars": round(order_shares * current_price, 0),
-        "pct_of_adv": round(pct_adv, 2),
-        "estimated_impact_bps": round(impact_bps, 1),
-        "estimated_impact_pct": round(impact_pct, 4),
-        "estimated_impact_total_dollars": round(impact_dollars, 2),
-        "impact_curve": curve,
-    }
-```
-
-### E2: Present results
+Call `liquidity(symbol, order_shares=...)` or `order_dollars=...`. The model is **impact = σ × √(Q / V)**: σ is daily volatility, Q the order in shares, V average daily volume. The empirical prefactor is around 1, so treat the result as an order of magnitude.
 
 Show:
-- The estimated impact for the user's specific order size
-- An impact curve table showing how cost scales with order size
-- Context: "This uses the square-root market impact model, a standard institutional estimate. Actual impact depends on execution strategy (VWAP, TWAP, etc.), time of day, and current market conditions."
-- Above ~25 bps, note that the order is large for the stock's liquidity; above ~50 bps, flag it clearly and suggest the user consider algorithmic execution or splitting the order across days
+- The estimate for the user's order, in basis points and dollars, plus half the spread when it is available
+- The impact curve
+- Order size as a percent of ADV, which is how to judge "large". Basis points alone mislead: a 1% of ADV order in a stock with 5% daily volatility already shows 50 bps
+
+| Order size | Reading |
+|---|---|
+| < 1% of ADV | Routine |
+| 1–5% | Worth working through the day |
+| 5–20% | Large; split it over the day or several days |
+| > 20% | Multi-day trade; the model is least reliable here |
+
+Splitting an order limits how much of each day's volume it takes, but adds the risk of the price moving meanwhile. The square-root law does not say that impact falls with the square root of the number of days.
 
 ---
 
 ## Sub-Skill F: Turnover Ratio
 
-**Goal**: Measure how actively a stock trades relative to its shares outstanding and free float.
+Report from `liquidity()`: annualized turnover against shares outstanding and float, and days to trade the float (trading days at average volume). Prefer the float figure. If it is missing, Yahoo's `floatShares` was absent or implausible; use the shares-outstanding figure and say so.
 
-### F1: Compute turnover metrics
-
-```python
-import yfinance as yf
-import pandas as pd
-import numpy as np
-
-def turnover_analysis(ticker_symbol, period="3mo"):
-    ticker = yf.Ticker(ticker_symbol)
-    hist = ticker.history(period=period)
-    info = ticker.info
-
-    if hist.empty:
-        return None
-
-    avg_volume = hist["Volume"].mean()
-    shares_outstanding = info.get("sharesOutstanding")
-    float_shares = info.get("floatShares")
-
-    result = {
-        "avg_daily_volume": int(avg_volume),
-        "shares_outstanding": shares_outstanding,
-        "float_shares": float_shares,
-    }
-
-    if shares_outstanding:
-        daily_turnover = avg_volume / shares_outstanding
-        result["daily_turnover_ratio"] = round(daily_turnover, 6)
-        result["annualized_turnover"] = round(daily_turnover * 252, 2)
-        result["days_to_trade_float"] = round(
-            (float_shares or shares_outstanding) / avg_volume, 1
-        ) if avg_volume > 0 else None
-
-    if float_shares:
-        float_turnover = avg_volume / float_shares
-        result["float_turnover_daily"] = round(float_turnover, 6)
-        result["float_turnover_annualized"] = round(float_turnover * 252, 2)
-
-    # Turnover trend
-    vol = hist["Volume"]
-    base = float_shares or shares_outstanding
-    if base:
-        hist_copy = hist.copy()
-        hist_copy["turnover"] = hist_copy["Volume"] / base
-        recent_turnover = hist_copy["turnover"].tail(20).mean()
-        older_turnover = hist_copy["turnover"].head(20).mean()
-        if older_turnover > 0:
-            result["turnover_trend_pct"] = round(
-                (recent_turnover - older_turnover) / older_turnover * 100, 1
-            )
-
-    return result
-```
-
-### F2: Present results
-
-Show:
-- Daily and annualized turnover ratios (vs. outstanding and float)
-- "Days to trade the float" — how many days at average volume to turn over the entire free float
-- Turnover trend — is the stock becoming more or less actively traded?
-- Context:
-
-| Turnover (Annualized) | Interpretation |
+| Annualized float turnover | Interpretation |
 |---|---|
 | > 500% | Extremely active — likely speculative or momentum-driven |
 | 100–500% | Actively traded |
-| 30–100% | Moderate activity |
-| < 30% | Thinly traded — likely institutional buy-and-hold or neglected |
+| 30–100% | Moderate; many mega caps sit here |
+| < 30% | Low — closely held, or neglected |
+
+Low turnover is not the same as illiquid: AAPL turns over about 76% of its float a year with $15B of daily volume (2026-12-26).
 
 ---
 
@@ -473,17 +245,15 @@ After running the appropriate sub-skill:
 
 ### Always caveat
 
-- Yahoo Finance quote data has a **15-minute delay** for most exchanges — spreads shown may not reflect the current live market
+- Quotes are snapshots and can be delayed (`info["exchangeDataDelayedBy"]` gives the minutes); outside regular hours there is no usable spread
 - Full order book (Level 2) data is **not available** through Yahoo Finance
 - Market impact estimates are **models, not guarantees** — actual execution costs depend on strategy, timing, and market conditions
 - Liquidity can **change rapidly** — a stock that's liquid today may not be tomorrow (especially around events, halts, or during extended hours)
 
 ### Practical guidance (mention when relevant)
 
-- **Position sizing**: If estimated impact exceeds ~25 bps, the position may be too large for the stock's liquidity (see the thresholds in Sub-Skill E)
 - **Small/micro-cap warning**: Stocks with < $1M daily dollar volume require careful execution
-- **Spread costs compound**: A 0.10% spread on a round-trip (buy + sell) costs 0.20% — this adds up for active strategies
-- **Illiquidity premium**: Less liquid stocks historically earn higher returns as compensation — but the transaction costs can eat this premium
+- **Round-trip cost**: buying at the ask and selling at the bid costs the full spread once (half on each side), plus impact on both sides
 
 Present liquidity data and let the user make their own decisions; don't recommend specific trades.
 
@@ -491,6 +261,4 @@ Present liquidity data and let the user make their own decisions; don't recommen
 
 ## Reference Files
 
-- `references/liquidity_reference.md` — Detailed formulas, extended code templates, metric interpretation guides, and academic references for all liquidity measures
-
-Read the reference file when you need exact formulas, edge case handling, or deeper background on liquidity metrics.
+- `references/liquidity_reference.md` — `options_spread()` and `depth_proxy()` code, rolling Amihud, total-cost formula, and edge cases (ADRs, ETFs, sub-$1 stocks)

@@ -44,5 +44,9 @@ test('daysToExpiry — past', () => {
 
 test('buildTvSymbol — uppercase + colon', () => {
   assert.equal(buildTvSymbol('nasdaq', 'aapl'), 'NASDAQ:AAPL');
-  assert.equal(buildTvSymbol('NYSEARCA', 'spy'), 'NYSEARCA:SPY');
+});
+
+test('buildTvSymbol — NYSE Arca maps to TradingView AMEX', () => {
+  assert.equal(buildTvSymbol('NYSEARCA', 'spy'), 'AMEX:SPY');
+  assert.equal(buildTvSymbol('NASDAQ', 'QQQ'), 'NASDAQ:QQQ');
 });

@@ -10,7 +10,7 @@
  *
  * Funding rates come back per funding interval. Hyperliquid perps fund hourly,
  * so the hourly rate annualizes as rate * 24 * 365. Other venues surfaced via
- * `predictedFundings` may fund on a different interval (commonly 4h) — always
+ * `predictedFundings` fund every 1h, 4h or 8h depending on the coin — always
  * normalize with the per-row interval, not a hard-coded hour.
  */
 

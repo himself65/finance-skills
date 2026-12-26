@@ -4,10 +4,10 @@ description: >
   Fetch normalized stock sentiment across Reddit, X.com, financial news, and
   Polymarket from the Adanos Finance API: buzz score, bullish percentage, mention or
   trade counts, and trend. Use this skill whenever the user asks how much a stock is
-  being discussed or how hot it is on social platforms, how many Reddit mentions or
-  Polymarket bets a company has, whether Reddit, X, and news agree, or wants to
-  compare stock buzz and sentiment across tickers. Read-only: it never places trades
-  or modifies anything.
+  being discussed or how hot it is on social platforms, which stocks are trending
+  there, how many Reddit mentions or Polymarket bets a company has, whether Reddit, X,
+  and news agree, or wants to compare stock buzz and sentiment across tickers.
+  Read-only: it never places trades or modifies anything.
 ---
 
 # Finance Sentiment Skill
@@ -16,13 +16,7 @@ If your host has not already executed the shell probes below (for example, in Co
 
 Fetches structured stock sentiment from the Adanos Finance API.
 
-This skill is read-only. It is designed for research questions that are easier to answer with normalized sentiment signals than with raw social feeds.
-
-Use it when the user wants:
-- cross-source stock sentiment
-- Reddit/X.com/news/Polymarket comparisons
-- buzz, bullish percentage, mentions, trades, or trend
-- a quick answer to "what is the market talking about?"
+This skill is read-only. It answers with normalized signals; to read the posts themselves, use the social reader skills.
 
 ---
 
@@ -31,134 +25,80 @@ Use it when the user wants:
 **Current environment status:**
 
 ```bash
-!`python3 - <<'PY'
-import os
-print("ADANOS_API_KEY_SET" if os.getenv("ADANOS_API_KEY") else "ADANOS_API_KEY_MISSING")
-PY`
+!`[ -n "$ADANOS_API_KEY" ] && echo "ADANOS_API_KEY_SET" || echo "ADANOS_API_KEY_MISSING"`
 ```
 
-If `ADANOS_API_KEY_MISSING`, ask the user to set:
+If `ADANOS_API_KEY_MISSING`, ask the user to get a key at https://adanos.com/register (there is a free plan) and set:
 
 ```bash
 export ADANOS_API_KEY="sk_live_..."
 ```
 
-Use the key via the `X-API-Key` header on all requests.
+Send the key in the `X-API-Key` header on every request. The base URL is `https://api.adanos.com` (`api.adanos.org` is the legacy domain).
 
-Base docs:
-
-```text
-https://api.adanos.org/docs
-```
+The free plan allows 250 requests a month and 30 days of history (checked 2026-12), so batch tickers instead of calling once per ticker.
 
 ---
 
 ## Step 2: Identify What the User Needs
 
-Match the request to the lightest endpoint that answers it.
+Replace `{source}` with `reddit`, `x`, `news`, or `polymarket`.
 
-| User Request | Endpoint Pattern | Notes |
+| User Request | Endpoint | Fields that answer it |
 |---|---|---|
-| "How much are Reddit users talking about TSLA?" | `/reddit/stocks/v1/compare` | Use `mentions`, `buzz_score`, `bullish_pct`, `trend` |
-| "How hot is NVDA on X.com?" | `/x/stocks/v1/compare` | Use `mentions`, `buzz_score`, `bullish_pct`, `trend` |
-| "How many Polymarket bets are active on Microsoft?" | `/polymarket/stocks/v1/compare` | Use `trade_count`, `buzz_score`, `bullish_pct`, `trend` |
-| "Compare sentiment on AMD vs NVDA" | compare endpoints for the requested sources | Batch tickers in one request |
-| "Is Reddit aligned with X on META?" | Reddit compare + X compare | Compare `bullish_pct`, `buzz_score`, `trend` |
-| "Give me a full sentiment snapshot for TSLA" | compare endpoints across Reddit, X.com, news, Polymarket | Synthesize cross-source view |
-| "Go deeper on one ticker" | `/stock/{ticker}` detail endpoint | Use only when the user asks for expanded detail |
+| How much is TSLA discussed, or how hot is it, on one platform | `/{source}/stocks/v1/compare` | `mentions`, `buzz_score`, `bullish_pct`, `trend` |
+| How many Polymarket bets are active on Microsoft | `/polymarket/stocks/v1/compare` | `current_market_count` (open markets), `trade_count` (trades in the period) |
+| Compare AMD vs NVDA | compare, once per requested source | Up to 10 tickers per request |
+| Do Reddit and X agree on META; full snapshot for one ticker | compare on each source | `bullish_pct`, `buzz_score`, `trend` side by side |
+| What is trending, which stocks are hottest | `/{source}/stocks/v1/trending?limit=20` | Returns today only unless `from` is set |
+| Deeper breakdown of one ticker | `/{source}/stocks/v1/stock/{ticker}` | Daily trend, top mentions or markets |
 
-Default lookback:
-- use `days=7` unless the user asks for another window
-
-Ticker count:
-- use compare endpoints for `1..10` tickers
+Default period: the last 7 UTC days, which is what compare and stock detail return when no dates are sent. For another window send `from` and `to` (`YYYY-MM-DD`, UTC, inclusive). The old `days` parameter is deprecated.
 
 ---
 
 ## Step 3: Execute the Request
 
-Use `curl` with `X-API-Key`. Prefer compare endpoints because they are compact and batch-friendly.
-
-### Single-source examples
-
 ```bash
-curl -s "https://api.adanos.org/reddit/stocks/v1/compare?tickers=TSLA&days=7" \
+# One source, one or more tickers
+curl -s "https://api.adanos.com/reddit/stocks/v1/compare?tickers=AMD,NVDA,META" \
   -H "X-API-Key: $ADANOS_API_KEY"
+
+# Cross-source snapshot
+for src in reddit x news polymarket; do
+  echo "== $src"
+  curl -s "https://api.adanos.com/$src/stocks/v1/compare?tickers=TSLA" -H "X-API-Key: $ADANOS_API_KEY"
+  echo
+done
 ```
 
-```bash
-curl -s "https://api.adanos.org/x/stocks/v1/compare?tickers=NVDA&days=7" \
-  -H "X-API-Key: $ADANOS_API_KEY"
-```
+Compare returns `{"period_days": 7, "stocks": [ ... ]}` with one row per ticker, highest buzz first.
 
-```bash
-curl -s "https://api.adanos.org/polymarket/stocks/v1/compare?tickers=MSFT&days=7" \
-  -H "X-API-Key: $ADANOS_API_KEY"
-```
+### Reading the data correctly
 
-### Multi-source snapshot for one ticker
+- **`trend` is the direction of activity, not of price or sentiment.** It compares the newest 3 UTC days with the 3 before, whatever the period. A falling trend with a high `bullish_pct` means less talk, not bearish talk.
+- **`buzz_score` measures attention only**, from 0 to 100. Scores use different inputs per platform, so rank tickers within a source rather than treating 60 on X and 60 on News as equal.
+- **Send tickers without `$`.** `$TSLA` and unknown tickers come back as a zero row, not an error. Report a row with zero mentions, or a `null` `trend` or `sentiment_score`, as "no data", not as neutral or bearish.
+- **`bullish_pct` and `bearish_pct` can add up to less than 100** because neutral mentions count in the total. On few mentions the percentages are noise; show the count next to them.
+- **On Polymarket the percentages come from market prices**, not opinions, and `total_liquidity` is a sum of daily balances over the period, not current liquidity.
+- **Today's values are partial** until the UTC day ends.
 
-```bash
-curl -s "https://api.adanos.org/reddit/stocks/v1/compare?tickers=TSLA&days=7" -H "X-API-Key: $ADANOS_API_KEY"
-curl -s "https://api.adanos.org/x/stocks/v1/compare?tickers=TSLA&days=7" -H "X-API-Key: $ADANOS_API_KEY"
-curl -s "https://api.adanos.org/news/stocks/v1/compare?tickers=TSLA&days=7" -H "X-API-Key: $ADANOS_API_KEY"
-curl -s "https://api.adanos.org/polymarket/stocks/v1/compare?tickers=TSLA&days=7" -H "X-API-Key: $ADANOS_API_KEY"
-```
-
-### Multi-ticker comparison
-
-```bash
-curl -s "https://api.adanos.org/reddit/stocks/v1/compare?tickers=AMD,NVDA,META&days=7" \
-  -H "X-API-Key: $ADANOS_API_KEY"
-```
-
-### Key rules
-
-1. Prefer compare endpoints over stock detail endpoints for quick research.
-2. Use only the sources needed to answer the question.
-3. For Reddit, X.com, and news, the volume field is `mentions`.
-4. For Polymarket, the activity field is `trade_count`.
-5. Treat missing source data as "no data", not bearish or neutral.
-6. Never execute trades or convert the result into trading instructions.
+Errors are JSON with a `detail` field: 401 bad key, 403 period too old for the plan, 429 rate limit or monthly quota (`detail` says which; do not retry a monthly one).
 
 ---
 
 ## Step 4: Present the Results
 
-When reporting a single source, prioritize exactly these fields:
-- Buzz
-- Bullish %
-- Mentions or Trades
-- Trend
+For one source, give buzz, bullish %, mentions (trades on Polymarket), and trend, with the period.
 
-Example:
+For several sources on one ticker, show one row or block per source, then say whether they are aligned bullish, aligned bearish, or mixed.
 
-```text
-TSLA on Reddit, last 7 days
-- Buzz: 74.1/100
-- Bullish: 31%
-- Mentions: 647
-- Trend: rising
-```
+For several tickers, rank by the metric the user asked about, `buzz_score` by default, and point out large gaps in `bullish_pct` or `trend`.
 
-When reporting multiple sources for one ticker:
-- show one block per source
-- then add a short synthesis:
-  - aligned bullish
-  - aligned bearish
-  - mixed / diverging
-
-When comparing multiple tickers:
-- rank by the metric the user cares about
-- default to `buzz_score`
-- call out large gaps in `bullish_pct` or `trend`
-
-Do not overstate precision. These are research signals, not trade instructions.
+Name Adanos as the source. These are research signals; do not turn them into trading instructions.
 
 ---
 
 ## Reference Files
 
-- `references/api_reference.md` - endpoint guide, field meanings, and example workflows
-
-Read the reference file when you need the exact field names, query parameters, or recommended answer patterns.
+- `references/api_reference.md` - full compare fields per source, other endpoints, and limits. Read it when you need a field or endpoint not covered above.

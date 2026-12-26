@@ -1,7 +1,7 @@
 {
   "name": "finance-skills-opencli-plugins",
-  "description": "opencli plugins shipped alongside the finance-skills repo: tradingview (read-only TradingView desktop adapter) and hyperliquid (read-only Hyperliquid info-API adapter).",
-  "version": "0.1.0",
+  "description": "opencli plugins shipped alongside the finance-skills repo: tradingview (read-only TradingView desktop adapter) and hyperliquid (read-only Hyperliquid info-API adapter). This manifest is read by opencli 1.x only; on 2.x link the adapter directories into ~/.opencli/clis.",
+  "version": "0.2.0",
   "plugins": {
     "tradingview": {
       "path": "opencli-plugins/tradingview"

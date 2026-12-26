@@ -1,6 +1,6 @@
 {
   "name": "@himself65/opencli-plugin-tradingview",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read-only opencli adapter for the TradingView desktop macOS app — quotes, options chains with greeks/IV, expiries, screener (stocks/crypto/forex/futures/bonds), news, alerts, watchlists, search, chart state, screenshots — via CDP.",
   "type": "module",
   "private": true,

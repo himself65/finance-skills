@@ -2,6 +2,8 @@
 
 Relative valuation implies a price by applying peer multiples. Fast, market-anchored, and captures sentiment — but "garbage in, garbage out" when peers are poorly chosen.
 
+Contents: peer selection · multiples cheat sheet · computing implied price · adjustments · Rule of 40 · common peer sets · peer table · pitfalls
+
 ## Peer Selection Heuristics
 
 Aim for 4–6 peers. More is noisier, fewer is brittle.
@@ -38,16 +40,18 @@ For each multiple, take peer **median** (not mean — medians are robust to outl
 
 ```
 # Equity multiples
-Implied price (P/E) = peer median P/E × target EPS_TTM
+Implied price (P/E) = peer median forward P/E × target forward EPS   (or trailing × trailing; never mix)
 
 # Enterprise multiples
 Implied EV (EV/Rev)   = peer median EV/Rev × target Revenue_TTM
 Implied EV (EV/EBITDA)= peer median EV/EBITDA × target EBITDA_TTM
 
 Net debt = Total Debt − Cash
-Implied equity value = Implied EV − Net debt − Minority interest − Preferred
+Implied equity value = Implied EV − Net debt − Minority interest
 Implied price = Implied equity value / diluted shares
 ```
+
+`info['enterpriseValue']` in yfinance is market cap + total debt including leases − cash and short-term investments + minority interest. Use the same definition of net debt for the target, or the bridge will not match the peer multiples.
 
 ## Adjustments — When NOT to Apply Peer Median Blindly
 
@@ -84,7 +88,7 @@ Rule of 40 = Revenue Growth % + FCF Margin %
 
 ## Common Peer Sets (Fallback)
 
-Hardcoded starter sets when industry classification is ambiguous. Expand as needed.
+Starter sets when industry classification is ambiguous. Tickers were checked against Yahoo on December 24, 2026; drop any that no longer return a price. Remove the target from its own peer set.
 
 | Theme | Peers |
 |---|---|
@@ -95,7 +99,7 @@ Hardcoded starter sets when industry classification is ambiguous. Expand as need
 | Semiconductor equipment | AMAT, LRCX, KLAC, ASML |
 | Mega-cap internet | GOOGL, META, AMZN, MSFT, AAPL |
 | E-commerce | AMZN, SHOP, MELI, SE, ETSY |
-| Payments | V, MA, PYPL, AXP, SQ |
+| Payments | V, MA, PYPL, AXP, XYZ |
 | US mega-bank | JPM, BAC, C, WFC, GS, MS |
 | Regional banks | PNC, TFC, USB, KEY |
 | Life insurance | MET, PRU, LNC, AFL |
@@ -108,7 +112,7 @@ Hardcoded starter sets when industry classification is ambiguous. Expand as need
 | Auto (EV) | TSLA, LCID, RIVN, NIO, XPEV |
 | Airlines (US) | DAL, UAL, AAL, LUV, ALK |
 | Oil & gas majors | XOM, CVX, SHEL, BP, TTE |
-| E&P pure-plays | COP, EOG, PXD, DVN, OXY |
+| E&P pure-plays | COP, EOG, FANG, DVN, OXY |
 | Pharma (large-cap) | PFE, JNJ, MRK, LLY, ABBV, BMY |
 | Biotech large-cap | AMGN, GILD, REGN, VRTX |
 | Medical devices | MDT, ABT, BSX, SYK, ISRG |
@@ -117,7 +121,7 @@ Hardcoded starter sets when industry classification is ambiguous. Expand as need
 | Telecom | T, VZ, TMUS, CMCSA |
 | Utilities | NEE, DUK, SO, D, AEP |
 | REITs (diversified) | PLD, AMT, EQIX, CCI, SPG |
-| Streaming | NFLX, DIS, WBD, PARA |
+| Streaming | NFLX, DIS, SKYD (Paramount + Warner Bros. Discovery, merged Oct 2026) |
 
 ## Cross-Check: Target vs Peers Table
 
@@ -133,9 +137,9 @@ This lets the user see at a glance whether the target "deserves" a premium/disco
 
 ## Common Pitfalls
 
-- **Using a single multiple**: Triangulate with ≥2 multiples. EV/EBITDA should agree with EV/Revenue within ±15% when applied to same peer set.
+- **Using a single multiple**: Triangulate with ≥2 multiples. A large gap between the EV/EBITDA and EV/Revenue prices means the target's margin differs from its peers'; favor EV/EBITDA for a profitable target.
 - **Outlier peers**: Exclude if P/E > 100 or EV/Rev > 50 unless target is similarly extreme.
 - **Peer in trough**: If peer is in distress or restructuring, their multiple compresses — excluding them or adjusting.
 - **Different fiscal year ends**: Normalize to TTM.
-- **Stock-based comp**: EV/EBITDA without SBC adjustment overstates multiples for SaaS. Consider EV/EBITDA (ex-SBC) for SaaS peers.
-- **Currency**: International peers — normalize to USD and note FX sensitivity.
+- **Stock-based comp**: yfinance EBITDA is after SBC expense, while company "adjusted EBITDA" adds it back and makes the multiple look lower. Do not mix the two across peers.
+- **Currency**: For ADRs whose statements are not in USD (SAP, TSM, ASML), yfinance divides a mixed-currency EV by local-currency revenue. SAP showed EV/Revenue of 84x and TSM 2.3x in December 2026. Drop their EV multiples or recompute them with FX; forward P/E is in the trading currency and is fine.

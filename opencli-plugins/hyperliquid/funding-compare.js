@@ -19,15 +19,20 @@ cli({
   browser: false,
   args: [
     { name: 'coin', help: 'Filter to one coin (e.g. BTC). Omit for all.' },
-    { name: 'sort', default: 'hlVsBinancePct', choices: SORT_FIELDS, help: 'Sort field (by absolute value desc, except coin = asc)' },
+    { name: 'sort', default: 'hlVsBinancePct', choices: SORT_FIELDS, help: 'Sort field (spreads by absolute value desc, APRs desc, coin asc)' },
     { name: 'limit', type: 'int', help: 'Max rows after sort (omit for all)' },
   ],
   columns: ['coin', 'hlAprPct', 'binanceAprPct', 'bybitAprPct', 'hlVsBinancePct', 'hlVsBybitPct', 'nextHlFunding'],
   func: async (args) => {
-    const data = await infoFetch({ type: 'predictedFundings' });
-    let rows = normalizePredictedFundings(data, args.coin);
+    const [data, meta] = await Promise.all([
+      infoFetch({ type: 'predictedFundings' }),
+      infoFetch({ type: 'meta' }),
+    ]);
+    // predictedFundings still lists delisted perps, whose frozen rates would top the spread ranking.
+    const delisted = new Set(meta.universe.filter((u) => u.isDelisted).map((u) => u.name));
+    let rows = normalizePredictedFundings(data, args.coin).filter((r) => !delisted.has(r.coin));
     if (args.coin && rows.length === 0) {
-      throw new Error(`No predicted funding for coin "${args.coin}".`);
+      throw new Error(`No predicted funding for coin "${args.coin}" (main-dex, non-delisted perps only).`);
     }
 
     const sortKey = String(args.sort || 'hlVsBinancePct');

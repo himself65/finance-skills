@@ -30,14 +30,20 @@ Fetches financial and market data from Yahoo Finance using the [yfinance](https:
 !`python3 -c "exec('try:\n import yfinance\n print(\'yfinance \' + yfinance.__version__ + \' installed\')\nexcept Exception:\n print(\'YFINANCE_NOT_INSTALLED\')')"`
 ```
 
-If `YFINANCE_NOT_INSTALLED`, install it before running any code:
+If `YFINANCE_NOT_INSTALLED`, install it. If the version is older than 1.8.0, run the same command: Yahoo changes its endpoints often and old releases stop working.
 
-```python
-import subprocess, sys
-subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "yfinance"])
+```bash
+python3 -m pip install -q -U "yfinance[repair]"
 ```
 
-If yfinance is already installed, skip the install step and proceed directly.
+If pip refuses with `externally-managed-environment` (Homebrew and most Linux system Pythons), use a virtual environment and run the scripts with its Python:
+
+```bash
+python3 -m venv "${TMPDIR:-/tmp}/yfinance-venv"
+"${TMPDIR:-/tmp}/yfinance-venv/bin/pip" install -q -U "yfinance[repair]"
+```
+
+The `repair` extra adds scipy, which `history(repair=True)` needs.
 
 ---
 
@@ -47,15 +53,17 @@ Match the user's request to one or more data categories below, then use the corr
 
 | User Request | Data Category | Primary Method |
 |---|---|---|
-| Stock price, quote | Current price | `ticker.info` or `ticker.fast_info` |
+| Stock price, quote | Current price | `ticker.info` (`fast_info` is deprecated) |
 | Price history, chart data | Historical OHLCV | `ticker.history()` or `yf.download()` |
 | Balance sheet | Financial statements | `ticker.balance_sheet` |
 | Income statement, revenue | Financial statements | `ticker.income_stmt` |
 | Cash flow | Financial statements | `ticker.cashflow` |
+| Valuation multiples over time | Financial statements | `ticker.valuation` |
 | Dividends | Corporate actions | `ticker.dividends` |
 | Stock splits | Corporate actions | `ticker.splits` |
 | Options chain, calls, puts | Options data | `ticker.option_chain()` |
 | Earnings, EPS | Analysis | `ticker.earnings_history` |
+| Earnings date | Calendar | `ticker.calendar`, `ticker.get_earnings_dates()` |
 | Analyst price targets | Analysis | `ticker.analyst_price_targets` |
 | Recommendations, ratings | Analysis | `ticker.recommendations` |
 | Upgrades/downgrades | Analysis | `ticker.upgrades_downgrades` |
@@ -82,13 +90,14 @@ ticker = yf.Ticker("AAPL")
 
 ### Key rules
 
-1. **Always wrap in try/except** — Yahoo Finance may rate-limit or return empty data
-2. **Use `yf.download()` for multi-ticker comparisons** — it's faster with multi-threading
+1. **Check for empty results as well as exceptions** — yfinance usually logs a problem and returns an empty frame, `None`, or a near-empty `info` dict instead of raising
+2. **Use `yf.download()` for multi-ticker comparisons** — it's faster with multi-threading. Columns are a (field, ticker) MultiIndex even for one ticker
 3. **For options, list expiration dates first** with `ticker.options` before calling `ticker.option_chain(date)`
-4. **For quarterly data**, use `quarterly_` prefix: `ticker.quarterly_income_stmt`, `ticker.quarterly_balance_sheet`, `ticker.quarterly_cashflow`
-5. **For large date ranges**, be mindful of intraday limits — 1m data only goes back ~7 days, 1h data ~730 days
-6. **Print DataFrames clearly** — use `.to_string()` or `.to_markdown()` for readability, or select key columns
-7. **Timezone handling** — yfinance returns tz-aware datetime indices (e.g., `America/New_York`). When comparing dates, always use `pd.Timestamp(..., tz=...)` or strip timezones with `.tz_localize(None)`. See the reference file for details.
+4. **For quarterly or trailing-twelve-month data**, use the `quarterly_` or `ttm_` prefix: `ticker.quarterly_income_stmt`, `ticker.ttm_income_stmt` (there is no TTM balance sheet)
+5. **For large date ranges**, be mindful of intraday limits — 1m data goes back 30 days at 8 days per request, other intervals under 1h (and 90m) 60 days, 1h 730 days
+6. **Print DataFrames clearly** — use `.to_string()` and select key columns (`.to_markdown()` needs the separate `tabulate` package)
+7. **Timezone handling** — `ticker.history()` returns a tz-aware index in the exchange's timezone, but `yf.download()` returns a tz-naive one for daily and longer intervals. Compare against `pd.Timestamp(..., tz=hist.index.tz)`, or strip the timezone with `.tz_localize(None)`.
+8. **Units** — `info["dividendYield"]` is already in percent (0.31 means 0.31%); most other ratios are decimals. An ADR's statements are in `info["financialCurrency"]`, not the quote currency
 
 ### Valid periods and intervals
 
@@ -106,6 +115,6 @@ Answer with the numbers the user asked for first, then the supporting table (mar
 
 ## Reference Files
 
-- `references/api_reference.md` — Complete yfinance API reference with code examples for every data category
+- `references/api_reference.md` — Return shapes, limits, and code examples for every data category (checked against yfinance 1.9.0)
 
-Read the reference file when you need exact method signatures or edge case handling.
+Read the matching section before using a method for the first time in a session: column names and return shapes change between yfinance releases, and the file records the current ones.

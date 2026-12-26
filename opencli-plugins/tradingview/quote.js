@@ -17,7 +17,7 @@ cli({
   browser: false,
   args: [
     { name: 'ticker', required: true, help: 'Symbol (e.g. AAPL)' },
-    { name: 'exchange', default: 'NASDAQ', help: 'TradingView exchange code (NASDAQ, NYSE, NYSEARCA, ...)' },
+    { name: 'exchange', default: 'NASDAQ', help: 'TradingView exchange code (NASDAQ, NYSE, AMEX for NYSE Arca ETFs, ...)' },
   ],
   columns: ['symbol', 'description', 'close', 'change', 'change_abs', 'currency', 'time'],
   func: async (args) => {
@@ -29,7 +29,7 @@ cli({
     const rows = decodeScannerRows(payload);
 
     if (rows.length === 0) {
-      throw new Error(`No quote returned for ${exchange}:${ticker} — verify the exchange.`);
+      throw new Error(`No quote returned for ${exchange}:${ticker} — verify the exchange with: opencli tradingview search --query ${ticker}`);
     }
     const row = rows[0];
     return [{

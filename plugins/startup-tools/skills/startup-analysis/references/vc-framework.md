@@ -2,19 +2,17 @@
 
 Detailed evaluation criteria for assessing a startup as a potential venture investment. Organized by stage — earlier stages weight team and market heavier, later stages weight metrics and unit economics heavier.
 
+Contents: market · product and traction · unit economics (shared benchmarks) · round data · team · defensibility · verdict
+
+Benchmarks without a source below are common investor rules of thumb. Treat them as orientation, not pass/fail lines.
+
 ---
 
 ## 1. Market Opportunity
 
-### TAM / SAM / SOM
+### Market Size
 
-| Term | Definition | What good looks like |
-|------|-----------|---------------------|
-| TAM | Total addressable market | $1B+ for venture-scale returns |
-| SAM | Serviceable addressable market | $100M+ realistic near-term |
-| SOM | Serviceable obtainable market | Credible path to $10M+ ARR |
-
-**How to estimate:** Use top-down (industry reports, public comp revenue) AND bottom-up (# of potential customers × average deal size). If these converge, the estimate is more credible.
+Rough venture-scale bar: $1B+ TAM, $100M+ realistically serviceable near term, and a credible path to $10M+ ARR. Estimate top-down (industry reports, public comp revenue) and bottom-up (number of potential customers × average deal size); if the two do not converge, say which one you trust.
 
 ### Market Timing
 
@@ -43,7 +41,7 @@ Detailed evaluation criteria for assessing a startup as a potential venture inve
 | Signal | Strong PMF | Weak PMF |
 |--------|-----------|----------|
 | Organic growth | >40% of new users from word-of-mouth | Almost all paid acquisition |
-| Retention (D30) | >40% for consumer, >80% for B2B SaaS | Rapid dropoff after onboarding |
+| Retention | Consumer: D30 above ~25-30% and the curve flattens. B2B SaaS: annual gross revenue retention above ~90% | Curve keeps falling after onboarding |
 | NPS | >50 | <20 |
 | Usage frequency | Daily/weekly active use | Monthly or declining |
 | Customer pull | Customers asking for features, integrating deeply | Need heavy sales/success effort to retain |
@@ -70,19 +68,34 @@ Detailed evaluation criteria for assessing a startup as a potential venture inve
 
 | Metric | Formula | Good benchmark |
 |--------|---------|----------------|
-| CAC | Total S&M spend / new customers | Payback <12 months (SaaS), <6 months (consumer) |
+| CAC payback | CAC / (monthly ARPU × gross margin) | <12 months strong, 12-18 normal, >24 concerning. B2B software median: 16 months in 2025 |
 | LTV | ARPU × gross margin × (1/churn rate) | LTV:CAC > 3:1 |
-| Gross margin | (Revenue - COGS) / Revenue | >60% for SaaS, >40% for marketplace |
-| Burn multiple | Net burn / net new ARR | <2x (efficient), <1.5x (excellent) |
-| Net dollar retention | Expansion + retained revenue / prior period revenue | >110% for B2B SaaS, >100% for SMB |
-| Rule of 40 | Revenue growth % + profit margin % | >40% |
+| Gross margin | (Revenue - COGS) / Revenue | ~75-80% for SaaS. AI products often run lower because of inference cost: check that inference and free-tier usage are in COGS |
+| Burn multiple | Net burn / net new ARR | <1x excellent, 1-1.5x great, 1.5-2x good, 2-3x suspect, >3x bad (David Sacks's scale) |
+| Magic number | Net new ARR / prior-quarter S&M spend, both quarterly | >1.0 strong, 0.5-1.0 fine, <0.5 weak |
+| Net dollar retention | (Starting ARR + expansion − contraction − churn) / starting ARR, same cohort over 12 months | >110% for B2B SaaS, >100% for SMB. 2025 medians: 98% seat-based, 108% usage-based |
+| Rule of 40 | Revenue growth % + FCF margin % | >40%; not meaningful below ~$10M ARR |
+
+2025 medians are from the Benchmarkit 2026 survey of 342 B2B software companies, [via Aleph](https://www.getaleph.com/blog/2026-saas-benchmarks-takeaways).
+
+**ARR quality:** ask what the number contains. Pilots, one-off services, usage run-rate (best month × 12), and signed-but-not-live contracts are often reported as ARR, above all at AI companies.
 
 ### Burn & Runway
 
-- **Monthly burn rate** — How fast are they spending?
-- **Runway** — Months of cash left at current burn
-- **Burn trajectory** — Is burn accelerating or decelerating?
-- **Good benchmark:** 18-24 months runway post-raise; <12 months is danger zone
+- Months of cash left at current net burn, and whether burn is accelerating
+- Compare runway with the time a next round now takes, not with a flat 18 months (see below); <12 months is the danger zone
+
+### Round data (Carta, Q3 2026, US)
+
+| | Seed | Series A | Series B | Series C |
+|---|---|---|---|---|
+| Median valuation, 2026 to date | $19.7M | $63.3M | up 25% on 2025 | record high |
+| Median time to the next round | 664 days | 746 days | 710 days | — |
+| Median dilution, software, 2025 primary rounds (excludes SAFE conversions) | 19.5% | 18% | 15% | 10% |
+
+Also in Q3 2026: 13% of rounds were down rounds, and 32% of 2026 Series A rounds were bridges. AI companies price well above these medians, so split AI from non-AI when you look up comparables.
+
+Sources: [Carta Q3 2026](https://carta.com/data/state-of-private-markets-q3-2026-full-report/) via [SaaStr](https://www.saastr.com/5-interesting-learnings-from-cartas-q3-2026-data-100b-raised-in-six-months-21-fewer-deals-and-1-in-3-series-a-rounds-is-a-bridge/), and Carta's 2025 annual fundraising benchmarks. Look up the current quarter before using them in a verdict.
 
 ---
 
@@ -116,19 +129,11 @@ Detailed evaluation criteria for assessing a startup as a potential venture inve
 
 ## 5. Defensibility & Moats
 
-| Moat type | Description | Strength | Example |
-|-----------|-------------|----------|---------|
-| Network effects | Product gets better with more users | Very strong | Marketplace, social network |
-| Switching costs | Painful to leave once adopted | Strong | Enterprise SaaS with deep integrations |
-| Data moat | Proprietary data that improves the product | Strong | Training data, usage data, customer data |
-| Brand / community | Trust and loyalty that's hard to replicate | Moderate | Developer tools with strong community |
-| Economies of scale | Cost advantages from size | Moderate | Infrastructure, logistics |
-| Regulatory / IP | Patents, licenses, regulatory approval | Variable | Biotech, fintech, defense |
-| Speed / execution | Simply moving faster than competition | Weak (temporary) | Only valuable if converting to durable moat |
+Rate each claimed moat by evidence, strongest first: network effects, switching costs, proprietary data, brand or community, scale economies, regulatory or IP. Execution speed is not a durable moat unless it is being converted into one of these. For data moats, ask whether the data improves the product measurably and whether a competitor could buy or synthesize it.
 
 ### Competitive Dynamics
 - Who are the direct competitors? Indirect competitors?
-- What happens if a FAANG/big tech company enters this space?
+- What happens if a big tech company, or the AI model provider the product is built on, ships this as a feature?
 - Is there a platform risk (building on top of someone else's platform)?
 
 ---

@@ -63,12 +63,17 @@ cli({
 
     if (rows.length === 0) {
       throw new Error(
-        `Empty chain for ${exchange}:${ticker}. The logged-in account's tier may not include options for this symbol.`,
+        `Empty chain for ${exchange}:${ticker}. Usually the wrong --exchange (find it with: opencli tradingview search --query ${ticker}), otherwise no listed options.`,
       );
     }
 
     if (!includeExpired) rows = rows.filter((r) => r.dte >= 0);
-    if (wantExpiry) rows = rows.filter((r) => r.expiry === wantExpiry);
+    if (wantExpiry) {
+      rows = rows.filter((r) => r.expiry === wantExpiry);
+      if (rows.length === 0) {
+        throw new Error(`No ${ticker} contracts expire on ${wantExpiry}. List expiries with: opencli tradingview options-expiries --ticker ${ticker} --exchange ${exchange}`);
+      }
+    }
     if (wantType) rows = rows.filter((r) => r.type === wantType);
 
     if (halfBand > 0) {

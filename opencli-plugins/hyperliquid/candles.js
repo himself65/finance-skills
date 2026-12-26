@@ -5,6 +5,7 @@
 
 import { cli, Strategy } from '@jackwener/opencli/registry';
 import { infoFetch } from './lib/api.js';
+import { resolveCoin } from './lib/coins.js';
 import { INTERVAL_MS, normalizeCandles } from './lib/candles.js';
 
 const INTERVALS = Object.keys(INTERVAL_MS);
@@ -17,13 +18,13 @@ cli({
   strategy: Strategy.PUBLIC,
   browser: false,
   args: [
-    { name: 'coin', required: true, help: 'Coin or spot pair (e.g. BTC, PURR/USDC)' },
+    { name: 'coin', required: true, help: 'Perp, builder-dex perp, or spot pair (e.g. BTC, xyz:NVDA, HYPE/USDC)' },
     { name: 'interval', default: '1h', choices: INTERVALS, help: 'Candle interval (default 1h)' },
     { name: 'limit', type: 'int', default: 100, help: 'Number of most-recent candles (default 100, max 5000)' },
   ],
   columns: ['time', 'open', 'high', 'low', 'close', 'volume', 'trades'],
   func: async (args) => {
-    const coin = String(args.coin).trim();
+    const coin = await resolveCoin(args.coin);
     const interval = String(args.interval);
     const stepMs = INTERVAL_MS[interval];
     if (!stepMs) throw new Error(`Unsupported interval "${interval}". One of: ${INTERVALS.join(', ')}`);

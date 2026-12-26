@@ -84,6 +84,16 @@ test('normalizeSpotMarkets — resolves base token + market cap', () => {
   // second pair is non-canonical; base token index 2 resolves to HFUN
   assert.equal(rows[1].canonical, false);
   assert.equal(rows[1].base, 'HFUN');
+  assert.equal(rows[1].pair, 'HFUN/USDC');
+  assert.equal(rows[1].coin, '@1');
+});
+
+test('normalizeSpotMarkets — joins on coin key when arrays are not parallel', () => {
+  // Live payloads skip pair indexes and interleave outcome-market ctxs.
+  const ctxs = [SPOT_CTXS[0], { coin: '#10', markPx: '0.5' }, SPOT_CTXS[1]];
+  const rows = normalizeSpotMarkets(SPOT_META, ctxs);
+  assert.equal(rows[1].pair, 'HFUN/USDC');
+  assert.equal(rows[1].markPx, 2);
 });
 
 test('resolveMids — perp keys pass through, @index resolves to BASE/QUOTE', () => {
@@ -92,7 +102,7 @@ test('resolveMids — perp keys pass through, @index resolves to BASE/QUOTE', ()
   const byCoin = Object.fromEntries(rows.map((r) => [r.coin, r.mid]));
   assert.equal(byCoin.BTC, 61791.5);
   assert.equal(byCoin['HFUN/USDC'], 2.0); // @1 (tokens [2,0]) → HFUN/USDC
-  assert.equal(byCoin['#1000'], 0.5); // builder perp-dex key passes through
+  assert.equal(byCoin['#1000'], 0.5); // outcome-market key passes through
 });
 
 test('resolveMids — case-insensitive substring filter', () => {

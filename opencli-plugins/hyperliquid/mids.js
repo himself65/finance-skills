@@ -1,7 +1,7 @@
 /**
  * hyperliquid mids — current mid price for every market via `allMids`.
  * Perp mids are keyed by coin name; spot mids by "@<index>", resolved to the
- * pair name via `spotMeta`.
+ * pair name via `spotMeta`; outcome-market sides by "#<n>", passed through.
  */
 
 import { cli, Strategy } from '@jackwener/opencli/registry';
@@ -11,7 +11,7 @@ import { resolveMids } from './lib/markets.js';
 cli({
   site: 'hyperliquid',
   name: 'mids',
-  description: 'Current mid price for every perp + spot market (allMids)',
+  description: 'Current mid price for every main-dex perp, spot pair, and outcome market (allMids)',
   access: 'read',
   strategy: Strategy.PUBLIC,
   browser: false,

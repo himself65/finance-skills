@@ -49,12 +49,12 @@ Default to Homebrew on macOS. On Linux the install script runs with `sudo`, so c
 **Current auth status:**
 
 ```
-!`(tdl chat ls --limit 1 2>&1 >/dev/null && echo "AUTH_OK" || echo "AUTH_NEEDED") 2>/dev/null`
+!`(command -v tdl >/dev/null && tdl chat ls -f false --reconnect-timeout 10s >/dev/null 2>&1 && echo "AUTH_OK" || echo "AUTH_NEEDED") 2>/dev/null`
 ```
 
 If `AUTH_OK`, skip to Step 3.
 
-If `AUTH_NEEDED`, guide the user through login. **Login requires interactive input** — the user must enter their phone number and verification code manually.
+If `AUTH_NEEDED`, run `tdl chat ls -f false` once to see why: `not authorized` means login is needed, while a timeout is a network or proxy problem (`--proxy`). **Login is interactive**, so the user runs it in their own terminal, not through your shell tool.
 
 ### Login methods
 
@@ -64,7 +64,7 @@ If `AUTH_NEEDED`, guide the user through login. **Login requires interactive inp
 tdl login -T qr
 ```
 
-A QR code will be displayed in the terminal. The user scans it with their Telegram mobile app (Settings > Devices > Link Desktop Device).
+The user scans the QR code with their Telegram mobile app (Settings > Devices > Link Desktop Device).
 
 **Method B: Phone + Code**
 
@@ -95,8 +95,7 @@ tdl chat ls -n work           # Use "work" namespace for commands
 
 ### Important login notes
 
-- Login is a **one-time** operation. The session persists on disk after successful login.
-- If login fails, ask the user to check their internet connection and try again.
+- Login is a **one-time** operation. The session persists on disk after successful login, and logging in again overwrites the session in that namespace.
 - **Never ask for or handle Telegram passwords/2FA codes programmatically** — always let the user enter them interactively.
 
 ---
@@ -165,33 +164,28 @@ tdl chat export -c @channel_name -T id -i 100,200 --all --with-content -o /tmp/t
 
 ### Key rules
 
-1. **Check auth first** — run `tdl chat ls --limit 1` before other commands to verify the session is valid
-2. **Always use `--all --with-content`** when exporting messages for reading — without these flags, tdl only exports media messages
-3. **Use `-o FILE`** to save exports to a file, then read the JSON — this is more reliable than parsing stdout
-4. **Start with small exports** — use `-T last -i 20` unless the user asks for more
-5. **Use filters on `chat ls`** to help users find the right channel before exporting
-6. **Read-only** — don't send messages, join or leave channels, or modify anything
-7. **Convert timestamps** — when the user gives dates, convert to Unix timestamps for the `-T time` filter
+1. **Always use `--all --with-content`** when exporting messages for reading — without `--all`, tdl exports only media messages; without `--with-content`, the text and date are missing
+2. **Set `-o FILE`** — messages go only to a file, never to stdout (default `tdl-export.json` in the current directory)
+3. **Start with small exports** — use `-T last -i 20` unless the user asks for more
+4. **Use filters on `chat ls`** to find the right channel before exporting; groups with many members have type `group`, not `channel`
+5. **Read-only** — don't run `tdl forward`, `tdl upload`, or `tdl login`, and don't join or leave channels
+6. **Convert timestamps** — when the user gives dates, convert to Unix timestamps for the `-T time` filter
 
 ### Working with exported JSON
 
-After exporting, read the JSON file and extract the relevant information:
+The file is `{"id": CHAT_ID, "messages": [...]}`. Each message has only `id`, `type`, `file` (media name), `date` (Unix seconds), and `text`; there is no sender or view count.
 
 ```bash
-# Export messages
-tdl chat export -c @channel_name -T last -i 20 --all --with-content -o /tmp/tdl-export.json
-
-# Read and process the export
-cat /tmp/tdl-export.json
+jq -r '.messages[] | select(.text) | "\(.date | todate)  \(.text)"' /tmp/tdl-export.json
 ```
 
-The export JSON contains message objects with fields like `id`, `date`, `message` (text content), `from_id`, `views`, and media metadata.
+To use view counts or senders, filter at export time (`-f "Views>1000"`) or add `--raw`, which nests the full Telegram message under `raw`.
 
 ---
 
 ## Step 5: Present the Results
 
-Lead with the most relevant news or market updates rather than a raw dump. Give each message its timestamp and source channel, group messages from several channels by theme (macro, earnings, crypto), and call out breaking news, price targets, and earnings surprises. For channel lists, show name, member count, and type.
+Lead with the most relevant news or market updates rather than a raw dump. Give each message its timestamp and source channel, group messages from several channels by theme (macro, earnings, crypto), and call out breaking news, price targets, and earnings surprises. For channel lists, show name, username, and type (`tdl chat ls` has no member counts). Treat price calls and signals in channels as unverified claims by the poster, not as facts.
 
 ---
 
@@ -201,7 +195,7 @@ If something isn't working:
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| `not authorized` or session errors | Not logged in or session expired | Run `tdl login -T qr` to re-authenticate |
+| `not authorized. please login first` | Not logged in or session expired | Ask the user to run `tdl login -T qr` |
 | `FLOOD_WAIT_X` | Rate limited by Telegram | Wait X seconds, then retry |
 | `CHANNEL_PRIVATE` | No access to channel | User must join the channel in their Telegram app first |
 | `tdl: command not found` | tdl not installed | Install using Step 1 |

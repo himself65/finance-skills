@@ -1,200 +1,51 @@
-# Estimate Analysis — yfinance API Reference
+# Estimate Analysis: yfinance Reference
 
-Detailed reference for the yfinance estimate and analysis methods.
+Shapes and traps for the data the skill fetches, checked against yfinance 1.9.0 (December 2026).
 
----
+All estimate frames are indexed `0q` (the quarter not yet reported), `+1q`, `0y` (current fiscal year), `+1y`.
 
-## Earnings Estimate
+| Source | Columns | Watch for |
+|---|---|---|
+| `earnings_estimate` | `avg`, `low`, `high`, `yearAgoEps`, `numberOfAnalysts`, `growth`, `currency`, `methodology` | `growth` is a decimal (0.127 = 12.7%). |
+| `revenue_estimate` | `avg`, `low`, `high`, `numberOfAnalysts`, `yearAgoRevenue`, `growth`, `currency` | Raw units. For an ADR the currency can differ from the EPS currency (TSM: revenue in TWD, EPS in USD). |
+| `eps_trend` | `current`, `7daysAgo`, `30daysAgo`, `60daysAgo`, `90daysAgo`, `currency`, `methodology` | |
+| `eps_revisions` | `upLast7days`, `upLast30days`, `downLast30days`, `downLast7Days`, `currency`, `methodology` | `downLast7Days` has a capital D, unlike its siblings. |
+| `growth_estimates` | `stockTrend`, `indexTrend` | Decimals. `indexTrend` is the S&P 500. Yahoo no longer supplies industry, sector, or past-5-year growth. The extra `LTG` (long-term growth) row is usually filled for the index only. |
+| `earnings_history` | `epsActual`, `epsEstimate`, `epsDifference`, `surprisePercent`, `methodology` | Indexed by fiscal quarter end, oldest first. `surprisePercent` is a decimal. |
 
-```python
-ticker.earnings_estimate
-```
-
-Returns a DataFrame indexed by period with columns:
-- `numberOfAnalysts` — analyst count
-- `avg` — consensus average EPS
-- `low` — lowest EPS estimate
-- `high` — highest EPS estimate
-- `yearAgoEps` — EPS from same period last year
-- `growth` — expected growth rate (decimal: 0.127 = 12.7%)
-
-Periods:
-- `0q` — current quarter
-- `+1q` — next quarter
-- `0y` — current fiscal year
-- `+1y` — next fiscal year
-
----
-
-## Revenue Estimate
+## Revision math
 
 ```python
-ticker.revenue_estimate
+trend, rev = ticker.eps_trend, ticker.eps_revisions
+rows = {}
+for p in trend.index:
+    now = trend.loc[p, "current"]
+    row = {f"chg_{d}d_%": (now / trend.loc[p, f"{d}daysAgo"] - 1) * 100
+           if trend.loc[p, f"{d}daysAgo"] > 0 else None   # % change is meaningless from a loss or zero
+           for d in (7, 30, 60, 90)}
+    for d, up, down in ((7, "upLast7days", "downLast7Days"), (30, "upLast30days", "downLast30days")):
+        n = rev.loc[p, up] + rev.loc[p, down]
+        row[f"up/down_{d}d"] = f"{rev.loc[p, up]:.0f}/{rev.loc[p, down]:.0f}"
+        row[f"ratio_{d}d"] = rev.loc[p, up] / n if n else None
+    rows[p] = row
+revisions = pd.DataFrame(rows).T
+print(revisions.to_string())
 ```
 
-Same period structure as earnings_estimate. Columns:
-- `numberOfAnalysts`
-- `avg` — consensus revenue
-- `low`, `high` — range
-- `yearAgoRevenue` — revenue from same period last year
-- `growth` — expected growth rate (decimal)
+## Peer growth
 
-**Note**: Revenue figures are in raw numbers. Format for display:
-```python
-def format_revenue(val):
-    if val >= 1e12: return f"${val/1e12:.1f}T"
-    if val >= 1e9:  return f"${val/1e9:.1f}B"
-    if val >= 1e6:  return f"${val/1e6:.1f}M"
-    return f"${val:,.0f}"
-```
-
----
-
-## EPS Trend
+Yahoo has no industry aggregate, so compare with named peers. Keep it to a handful to avoid rate limits.
 
 ```python
-ticker.eps_trend
+top = yf.Industry(info["industryKey"]).top_companies.index
+peers = [s for s in top if s != ticker.ticker][:4]
+peer_growth = pd.DataFrame({s: yf.Ticker(s).earnings_estimate["growth"] for s in peers})
 ```
 
-Shows how the EPS consensus has changed over time. Returns a DataFrame with:
+## EPS basis
 
-Index: same periods (0q, +1q, 0y, +1y)
-Columns:
-- `current` — current estimate
-- `7daysAgo` — estimate 7 days ago
-- `30daysAgo` — estimate 30 days ago
-- `60daysAgo` — estimate 60 days ago
-- `90daysAgo` — estimate 90 days ago
+`methodology` is `gaap` or `normalized`, and Yahoo's default differs by company (December 2026: GAAP for AAPL and NKE, normalized for JPM and TSM). When comparing companies, or an estimate with statement EPS (always GAAP), request one basis with `ticker.get_earnings_estimate(methodology="normalized")`; `get_eps_trend`, `get_eps_revisions`, and `get_earnings_history` take the same argument (yfinance 1.8.0 or later).
 
-**Usage**: Calculate the change over each window to identify revision momentum:
-```python
-trend = ticker.eps_trend
-for period in trend.index:
-    row = trend.loc[period]
-    change_90d = row['current'] - row['90daysAgo']
-    change_30d = row['current'] - row['30daysAgo']
-    pct_change_90d = change_90d / abs(row['90daysAgo']) * 100
-    print(f"{period}: {change_90d:+.2f} ({pct_change_90d:+.1f}%) over 90 days")
-```
+## Missing data
 
----
-
-## EPS Revisions
-
-```python
-ticker.eps_revisions
-```
-
-Shows the count of upward and downward estimate revisions. Returns a DataFrame with:
-
-Index: periods (0q, +1q, 0y, +1y)
-Columns:
-- `upLast7days` — number of upward revisions in last 7 days
-- `upLast30days` — number of upward revisions in last 30 days
-- `downLast7days` — number of downward revisions in last 7 days
-- `downLast30days` — number of downward revisions in last 30 days
-
-**Revision ratio** (useful metric):
-```python
-revisions = ticker.eps_revisions
-for period in revisions.index:
-    row = revisions.loc[period]
-    total_30d = row['upLast30days'] + row['downLast30days']
-    if total_30d > 0:
-        ratio = row['upLast30days'] / total_30d
-        print(f"{period}: {ratio:.0%} bullish ({row['upLast30days']} up, {row['downLast30days']} down)")
-```
-
----
-
-## Growth Estimates
-
-```python
-ticker.growth_estimates
-```
-
-Returns a DataFrame comparing the company's growth rates to benchmarks.
-
-Index (rows): growth periods
-- `Current Qtr` or `0q`
-- `Next Qtr` or `+1q`
-- `Current Year` or `0y`
-- `Next Year` or `+1y`
-- `Past 5 Years (per annum)` — historical annual growth
-- `Next 5 Years (per annum)` — projected annual growth (PEG ratio basis)
-
-Columns: entity names
-- The ticker symbol (e.g., `AAPL`)
-- `Industry` — industry average
-- `Sector` — sector average
-- `S&P 500` — market average (may appear as `S&P 500` or `index`)
-
-Values are in decimal form (0.127 = 12.7%). Some cells may be NaN if data is unavailable.
-
----
-
-## Earnings History
-
-```python
-ticker.earnings_history
-```
-
-Returns a DataFrame with the last 4 quarters:
-
-Columns:
-- `epsEstimate` — consensus at time of reporting
-- `epsActual` — reported EPS
-- `epsDifference` — actual minus estimate
-- `surprisePercent` — in decimal form (0.037 = 3.7%)
-
-Index (`quarter`): fiscal quarter-end dates, oldest first — not announcement dates (use `ticker.get_earnings_dates()` for those)
-
----
-
-## Combining Estimate Data
-
-For a comprehensive analysis, fetch all estimate data together:
-
-```python
-import yfinance as yf
-import pandas as pd
-
-t = yf.Ticker("AAPL")
-
-# All estimate data
-data = {
-    'earnings_estimate': t.earnings_estimate,
-    'revenue_estimate': t.revenue_estimate,
-    'eps_trend': t.eps_trend,
-    'eps_revisions': t.eps_revisions,
-    'growth_estimates': t.growth_estimates,
-    'earnings_history': t.earnings_history,
-}
-
-# Check what's available
-for name, df in data.items():
-    if df is not None and not (hasattr(df, 'empty') and df.empty):
-        print(f"{name}: {df.shape}")
-    else:
-        print(f"{name}: NO DATA")
-```
-
----
-
-## Error Handling
-
-```python
-try:
-    est = ticker.earnings_estimate
-    if est is None or (hasattr(est, 'empty') and est.empty):
-        print("No earnings estimates — may lack analyst coverage")
-except Exception as e:
-    print(f"Error: {e}")
-```
-
-Common issues:
-- **No estimates**: Small-cap or foreign stocks may have no analyst coverage
-- **Partial data**: Some periods may have data while others are NaN
-- **Stale data**: Yahoo Finance may not reflect the most recent revision; note lag to user
-- **Growth estimates missing benchmarks**: Industry/sector/S&P columns may be NaN for some companies
-- **EPS trend columns**: Column names may vary slightly — check `df.columns` if expected names don't match
+yfinance usually returns an empty frame rather than raising, so check `.empty`. Empty estimates mean Yahoo has no analyst coverage for the ticker.

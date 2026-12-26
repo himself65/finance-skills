@@ -1,6 +1,6 @@
 {
   "name": "finance-data-providers",
-  "description": "External API data — sentiment via Adanos, Fintel short-interest/ownership intelligence, Hormuz Strait monitoring, TradingView via a bundled headless MCP server or the desktop reader, and Hyperliquid perp/spot reader.",
+  "description": "External API data — sentiment via Adanos, Fintel short-interest/ownership intelligence, Hormuz Strait monitoring, the TradingView desktop reader, and a Hyperliquid perp/spot reader.",
   "version": "11.2.1",
   "author": {
     "name": "himself65"
@@ -20,11 +20,8 @@
     "oil",
     "data-provider",
     "tradingview",
-    "mcp",
-    "technical-analysis",
     "screener",
     "futures",
-    "backtest",
     "options",
     "opencli",
     "hyperliquid",
@@ -36,14 +33,13 @@
   "interface": {
     "displayName": "Finance Data Providers",
     "shortDescription": "Market data and sentiment",
-    "longDescription": "External API data — sentiment via Adanos, Fintel short-interest/ownership intelligence, Hormuz Strait monitoring, TradingView via a bundled headless MCP server or the desktop reader, and Hyperliquid perp/spot reader.",
+    "longDescription": "External API data — sentiment via Adanos, Fintel short-interest/ownership intelligence, Hormuz Strait monitoring, the TradingView desktop reader, and a Hyperliquid perp/spot reader.",
     "developerName": "himself65",
     "category": "Productivity",
     "websiteURL": "https://github.com/himself65/finance-skills",
     "defaultPrompt": [
-      "Compare technical indicators for AAPL and MSFT."
+      "Compare Hyperliquid funding rates for BTC and ETH."
     ]
   },
-  "skills": "./skills/",
-  "mcpServers": "./.mcp.json"
+  "skills": "./skills/"
 }

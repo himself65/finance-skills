@@ -33,12 +33,12 @@ This skill is useful when a user wants fast answers such as:
 
 ## Prerequisites
 
-- `ADANOS_API_KEY` must be set in the environment
+- `ADANOS_API_KEY` must be set in the environment. Get a key at [adanos.com/register](https://adanos.com/register). As of December 2026 the free plan allows 250 requests a month, 30 days of history, and non-commercial use
 - `curl` available in the shell
 
 ## Platform
 
-Works on **all platforms** that support shell commands and outbound HTTP requests.
+Works on agents with shell access and outbound HTTP (Claude Code, Codex, and similar). Claude.ai's sandbox restricts network access.
 
 ## Setup
 
@@ -54,4 +54,4 @@ See the [main README](../../../../README.md) for more installation options.
 
 ## Reference files
 
-- `references/api_reference.md` - endpoint guide, field meanings, and example workflows
+- `references/api_reference.md` - compare fields per source, other endpoints, and plan limits

@@ -2,6 +2,8 @@
 
 For companies with 2+ reporting segments, SOTP values each segment using pure-play peer multiples, sums them, and compares to market cap to detect conglomerate discount.
 
+Contents: when to use · workflow (segments, peers, multiples, corporate items, discount, catalyst) · example · edge cases
+
 ## When to Use SOTP
 
 **Triggers:**
@@ -35,10 +37,10 @@ For each segment, find 3-5 listed pure-play peers in the same industry. Examples
 
 | Segment type | Pure-play peers |
 |---|---|
-| Cloud infrastructure | MSFT (Azure), AMZN (AWS), GOOGL (GCP) — for growth multiples |
+| Cloud infrastructure | No large pure play; ORCL, DOCN, CRWV as partial proxies. MSFT, AMZN, and GOOGL trade on group multiples |
 | Digital advertising | META, GOOGL, TTD, PINS |
-| Streaming | NFLX, DIS (DTC), WBD (DTC) |
-| Theme parks | SIX, FUN, CCL-adjacent leisure |
+| Streaming | NFLX, SKYD (DTC), DIS (DTC) |
+| Theme parks | FUN (merged with Six Flags, 2024), PRKS, DIS (Experiences) |
 | Retail (physical) | WMT, TGT, COST, HD |
 | Semiconductors (design) | NVDA, AMD, AVGO, MRVL |
 | Semiconductor fab | TSM, INTC (IFS), GFS |
@@ -63,8 +65,8 @@ Use EV/EBITDA as default. For high-growth or pre-profit segments, use EV/Revenue
 
 ```
 Total EV from segments
-− Unallocated corporate costs (cap at 2-5% of revenue, or discount at 8x the ongoing cost)
-− Minority interest
+− Capitalized corporate costs (annual unallocated cost × blended segment EV/EBITDA; subtracting one year's cost understates it)
+− Minority interest (skip if segments were already taken at ownership %)
 − Total debt
 − Preferred stock
 − Pension underfunding
@@ -82,10 +84,9 @@ discount_pct = (SOTP_price − market_price) / SOTP_price × 100
 ```
 
 Thresholds:
-- `>30%`: compelling; likely actionable
-- `20-30%`: meaningful; need catalyst
-- `10-20%`: narrow; requires catalyst + technicals
-- `<10%`: no opportunity
+- `>30%`: large; recheck segment multiples and corporate costs before believing it
+- `20-30%`: meaningful; look for a catalyst
+- `<20%`: within the error of the method
 
 ### Step 6: Identify Catalyst
 
@@ -99,7 +100,7 @@ Conglomerate discount can persist indefinitely without a catalyst. Require at le
 
 ## Example
 
-**DiverseTech Corp (DVTK)** — two segments:
+Illustrative, invented company with two segments:
 - Cloud Platform: $3B rev, 30% growth, 25% EBITDA margin → $0.75B EBITDA
 - Legacy Hardware: $5B rev, flat, 15% EBITDA margin → $0.75B EBITDA
 
@@ -109,16 +110,14 @@ Peer multiples:
 
 ```
 Total segment EV = $21B
-− Corporate costs  = $2B
+− Corporate costs  = $2B   ($0.14B a year × 14x blended)
 − Net debt         = $2B
 = Equity value     = $17B
 Shares out         = 250M
 Implied SOTP price = $68
 Market price       = $42
-Discount           = 38% — compelling
+Discount           = 38%
 ```
-
-Catalyst: Activist filed 13D demanding cloud spin-off. Enter position at $42.
 
 ## Edge Cases & Traps
 
@@ -127,24 +126,8 @@ Catalyst: Activist filed 13D demanding cloud spin-off. Enter position at $42.
 | Shared costs allocated inconsistently | Read 10-K segment footnote; recalculate if allocation is arbitrary |
 | Synergy destruction | Deduct 5-15% of segment EV for operational coupling (shared sales, shared R&D) |
 | Tax leakage on spin-off / divestiture | Factor 10-20% of realized value as tax cost |
-| Minority interest in a segment | Multiply segment EV by parent's ownership % |
+| Minority interest in a segment | Multiply segment EV by parent's ownership %, and do not subtract that minority interest again |
 | Hidden liabilities (env, pension, litigation) | Review 10-K footnotes; subtract estimated NPV |
-| Persistent discount with no catalyst | Don't invest — "dead money" until catalyst materializes |
+| Persistent discount with no catalyst | Report the discount, and state that no catalyst is visible |
 | Peer group too narrow | Use broader set to avoid anchoring on inflated comps |
 | Segment EBITDA before stock comp | Reconcile — SaaS peers may be post-SBC, industrial peers pre-SBC |
-
-## Position Sizing (if SOTP feeds into a trade)
-
-- 4-6% of portfolio per SOTP position (value trades with identified catalyst)
-- Stop-loss: −15% from entry (wider stop because discount can widen before closing)
-- Time stop: 12 months with no catalyst progress → reassess
-- Portfolio cap: 15% of capital in SOTP / conglomerate-discount trades (correlated risk)
-- Trim when discount narrows to <10%; add when it widens to >35% with no thesis break
-
-## Performance Expectations
-
-- Win rate with catalyst: 55-65%
-- Win rate without catalyst: 40-45%
-- Average winner: +20% to +40% over 12-24 months
-- Average loser: −10% to −15%
-- Risk/reward with catalyst: 2:1 to 3:1

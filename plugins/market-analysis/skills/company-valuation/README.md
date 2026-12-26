@@ -4,8 +4,8 @@ Estimate the intrinsic value of a public company via DCF, relative (peer multipl
 
 ## What it does
 
-- Pulls 5 years of financials + analyst estimates via yfinance
-- Builds a 5-year DCF with explicit revenue / margin / WACC / terminal-value assumptions
+- Pulls 4 years of annual financials + analyst estimates via yfinance
+- Builds a 5-year DCF with explicit revenue / margin / WACC / terminal-value assumptions, a reverse DCF, and a check against reported free cash flow
 - Applies peer median P/E, EV/Revenue, EV/EBITDA multiples across 4-6 peers
 - Runs SOTP when the company has 2+ distinct reporting segments
 - Presents a blended implied price with method weights, WACC × g sensitivity matrix, and Bull/Base/Bear scenarios
@@ -17,7 +17,7 @@ Estimate the intrinsic value of a public company via DCF, relative (peer multipl
 
 ## Prerequisites
 
-- Python 3.8+
+- Python 3.10+
 - `yfinance`, `numpy`, `pandas` (auto-installed if missing)
 
 ## Platform
@@ -32,8 +32,8 @@ No authentication required. First run will auto-install dependencies.
 
 - `references/dcf.md` — DCF methodology, industry-specific guidance (software, retail, financials, healthcare, energy, manufacturing, CPG, telecom, REITs, streaming), common pitfalls
 - `references/relative_valuation.md` — Peer selection heuristics, multiple adjustment rules, Rule of 40 for SaaS, default peer sets by theme
-- `references/sotp.md` — Sum-of-parts methodology, conglomerate discount detection, catalyst framework, position sizing
-- `references/wacc_erp_rates.md` — Risk-free rates (live + default), equity risk premiums, sector WACC bands, sector-default betas, terminal growth ceilings
+- `references/sotp.md` — Sum-of-parts methodology, conglomerate discount detection, catalyst framework
+- `references/wacc_erp_rates.md` — Risk-free rates (live + default), equity risk premiums, rating spreads, sector betas and costs of capital, terminal growth ceilings
 
 ## Output
 

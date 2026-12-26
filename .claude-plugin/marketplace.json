@@ -23,7 +23,7 @@
     {
       "name": "finance-data-providers",
       "source": "./plugins/data-providers",
-      "description": "External API data — sentiment via Adanos, Fintel short-interest/ownership intelligence, Hormuz Strait monitoring, TradingView via a bundled headless MCP server or the desktop reader, and Hyperliquid perp/spot reader.",
+      "description": "External API data — sentiment via Adanos, Fintel short-interest/ownership intelligence, Hormuz Strait monitoring, the TradingView desktop reader, and a Hyperliquid perp/spot reader.",
       "version": "11.2.1"
     },
     {
@@ -36,12 +36,6 @@
       "name": "finance-ui-tools",
       "source": "./plugins/ui-tools",
       "description": "Generative UI design system for rendering interactive HTML/SVG widgets in Claude conversations.",
-      "version": "11.2.1"
-    },
-    {
-      "name": "finance-skill-creator",
-      "source": "./plugins/skill-creator",
-      "description": "Create, evaluate, and iterate on high-quality agent skills with structured guidance, quality scoring, and best-practice enforcement.",
       "version": "11.2.1"
     }
   ]

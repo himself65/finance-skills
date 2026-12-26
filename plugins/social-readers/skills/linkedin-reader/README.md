@@ -7,6 +7,8 @@ Read-only LinkedIn skill for financial research using [opencli](https://github.c
 Reads LinkedIn for financial research — reading professional market commentary, monitoring analyst posts, searching finance/trading jobs, and tracking professional sentiment. Capabilities include:
 
 - **Home feed / timeline** — read posts from your LinkedIn feed (author, headline, text, reactions, comments)
+- **A person's posts and profile** — from their `/in/` URL
+- **Company pages** — industry, size, headquarters, followers
 - **Job search** — search LinkedIn job listings with filters for location, experience level, job type, remote/hybrid, date posted, and company
 
 **This skill is read-only.** It does NOT support posting, liking, commenting, connecting, messaging, or any write operations.
@@ -41,10 +43,10 @@ See the [main README](../../../../README.md) for more installation options.
 
 ## Prerequisites
 
-- Node.js >= 20 (for `npm install -g @jackwener/opencli`)
-- Chrome with the [Browser Bridge extension](https://github.com/jackwener/opencli/releases) installed (load unpacked from `chrome://extensions` in Developer mode)
+- Node.js >= 20.18.1 and opencli 2.x (`npm install -g @jackwener/opencli`)
+- Chrome with the [OpenCLI Browser Bridge extension](https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk)
 - Logged into linkedin.com in Chrome
 
 ## Reference files
 
-- `references/commands.md` — Complete read command reference with all flags, research workflows, and usage examples
+- `references/commands.md` — Job-search filter values and output columns per command

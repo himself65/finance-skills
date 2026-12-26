@@ -39,11 +39,11 @@ cli({
       name: 'section',
       help: 'Section: press_release, financial_statement, insider_trading, esg, corp_activity, analysis, recommendation, prediction, markets_today, survey',
     },
-    { name: 'provider', help: 'Filter to a single source (e.g. reuters, dow_jones, cointelegraph)' },
+    { name: 'provider', help: 'Filter to a single source (e.g. reuters, dow-jones, cointelegraph)' },
     { name: 'lang', default: 'en', help: 'Language (default en)' },
     { name: 'limit', type: 'int', default: 25, help: 'Max headlines (default 25)' },
   ],
-  columns: ['id', 'published', 'provider', 'title', 'urgency', 'related_symbols', 'link'],
+  // No static `columns`: they would drop `body` and `tags` from story mode in table/csv/md output.
   func: async (args) => {
     if (args.id) {
       return [await fetchStoryRow(args)];
