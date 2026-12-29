@@ -127,6 +127,12 @@ opencli hyperliquid funding-history --coin BTC --hours 72
 opencli hyperliquid funding-history --coin ETH --hours 168 --limit 24 -f json
 ```
 
+`fundingRatePct` is already in percent. Net basis points paid by longs equal `100 × sum(fundingRatePct)`. Positive means longs paid and negative means they received. Gross basis points across both directions equal `100 × sum(abs(fundingRatePct))`.
+
+Use one contract with complete, unique, consecutive UTC hourly buckets and finite, non-null rates. Ignore `fundingAprPct`.
+
+Cross-check `xyz:NVDA` from 2026-12-19 02:00 through 2026-12-21 01:00 UTC inclusive. Expect −2.435985 bp net and 14.757877 bp gross, matching the `friday_ny` 2026-12-18 totals row in the [aggregate CSV](https://feel.cash/research/feel-equity-perps-weekend-funding-2026-12.csv). `--hours 48` counts back from now, so it won't fetch this fixed window.
+
 ### `funding-compare` — cross-venue funding (arb screen)
 
 `predictedFundings` → per coin, each venue's predicted funding annualized to APR, plus HL-vs-venue spreads. Main-dex perps only; delisted ones are omitted.
