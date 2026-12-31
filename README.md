@@ -2,7 +2,7 @@
 
 **Ask your AI agent about markets in plain English, and have it work from real data and established methods.**
 
-Finance Skills is a set of 24 skills for AI agents such as Claude Code and OpenAI Codex. A skill is a folder of instructions, and sometimes code, that your agent loads when your question calls for it. These teach it where to get market data, how to run an analysis correctly, and which data traps to avoid. You don't call an API or learn commands: install the skills, then ask.
+Finance Skills is a set of 25 skills for AI agents such as Claude Code and OpenAI Codex. A skill is a folder of instructions, and sometimes code, that your agent loads when your question calls for it. These teach it where to get market data, how to run an analysis correctly, and which data traps to avoid. You don't call an API or learn commands: install the skills, then ask.
 
 ![Payoff chart of an iron condor with max profit, max loss, breakevens, and sliders for strikes, volatility, and days to expiry](docs/images/options-payoff.png)
 
@@ -105,7 +105,7 @@ Read-only social media and research feeds — Twitter/X, Discord, LinkedIn, Tele
 
 ### Data Providers (`finance-data-providers`)
 
-External API data — sentiment via Adanos, Fintel short-interest/ownership intelligence, Hormuz Strait monitoring, TradingView data via the desktop app, and Hyperliquid perp/spot reading.
+External API data — sentiment via Adanos, Fintel short-interest/ownership intelligence, Hormuz Strait monitoring, TradingView data via the desktop app, Hyperliquid perp/spot reading, and Bitpont quotes and reserve rates.
 
 | Skill | Description |
 |---|---|
@@ -114,6 +114,7 @@ External API data — sentiment via Adanos, Fintel short-interest/ownership inte
 | [hormuz-strait](plugins/data-providers/skills/hormuz-strait/) | Strait of Hormuz monitoring — shipping, oil impact, insurance risk, crisis timeline |
 | [tradingview-reader](plugins/data-providers/skills/tradingview-reader/) | Read-only TradingView desktop reader — quotes, full options chains with greeks/IV, expiries, watchlists, alerts, chart state, screenshots — via [opencli](https://github.com/jackwener/opencli) + CDP |
 | [hyperliquid-reader](plugins/data-providers/skills/hyperliquid-reader/) | Read-only [Hyperliquid](https://app.hyperliquid.xyz) market-data reader — perp/spot markets, mids, funding (incl. cross-venue arb screen), order book, and candles — via [opencli](https://github.com/jackwener/opencli) + public info API |
+| [bitpont-reader](plugins/data-providers/skills/bitpont-reader/) | [Bitpont MCP](https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/) — SOL swap and USDC bridge quotes, source fees and Aave USDC rates on Base |
 
 ### Startup Tools (`finance-startup-tools`)
 
